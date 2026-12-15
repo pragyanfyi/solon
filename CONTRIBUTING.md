@@ -79,6 +79,10 @@ This adds `Signed-off-by: Your Name <you@example.com>`. Forgot? Run `git rebase 
 
 AI tools are fine. You are responsible for every line you submit: understand it, test it, and be able to explain it. If an agent did substantial work, say which model and tool at the end of the PR description.
 
+## Releases
+
+Maintainers do not tag by hand. [release-please](https://github.com/googleapis/release-please) reads merged commits, opens a release PR with the version bump and `CHANGELOG.md`, and merging that PR publishes the release. Never edit `CHANGELOG.md` manually. See [docs/operations/releasing.md](docs/operations/releasing.md).
+
 ## Architecture decisions
 
 Significant decisions are recorded as ADRs in [docs/adr](docs/adr). If your change alters architecture, add one.

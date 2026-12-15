@@ -10,6 +10,7 @@ Solon: a native macOS command panel. Press ⌥Space anywhere, then Find (apps, f
 
 - **Decided:** Swift 6, SwiftUI hosted in an AppKit `NSPanel`, XcodeGen, Swift Testing, `swift format`. macOS 26+, Apple Silicon only, not sandboxed (ADR 0002). Everything is an `Action` (ADR 0003). Model tiers: Apple Foundation Models, then agent CLIs, then API keys (ADR 0004).
 - **Built:** menu-bar app, ⌥Space hotkey (Carbon), floating panel with fuzzy app search and launch, `AppleIntelligenceProvider` (not wired to the UI yet).
+- **Releases:** release-please (`docs/operations/releasing.md`); signing, notarization and Sparkle are issue #5.
 - **Next:** Milestone 0 issues #2 to #4 (`gh issue list --milestone "Milestone 0: demo loop"`).
 
 ## Layout
@@ -34,7 +35,7 @@ Run `make lint`, `make test` and `make build` before declaring work done.
 ## Rules
 
 - **Commits / PR titles:** Conventional Commits, enforced in CI. Scopes: `app panel core context providers actions ui hotkeys recipes integrations deps release`. Sign off commits (`git commit -s`).
-- **Never** commit directly to `main`. Branch, PR, squash-merge.
+- **Never** commit directly to `main`. Branch, PR, squash-merge. Do not edit `CHANGELOG.md`, `version.txt` or the release-please manifest.
 - **One problem per PR.** Add tests for new behaviour. Logic goes in SolonKit, where it can be tested; keep the app target thin.
 - **Never** edit `Solon.xcodeproj`; change `project.yml` and run `make project`.
 - **Secrets:** API keys only in the Keychain. Never log keys, selected text or clipboard contents.
