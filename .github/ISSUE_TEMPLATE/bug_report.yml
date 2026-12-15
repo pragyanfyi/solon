@@ -1,0 +1,61 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+title: "bug: "
+labels: ["type:bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For feature ideas, please use [Discussions](https://github.com/pragyanfyi/solon/discussions/categories/ideas). For security issues, **do not** file here; see [SECURITY.md](https://github.com/pragyanfyi/solon/blob/main/.github/SECURITY.md).
+        **Never paste API keys.**
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select text in ...
+        2. Press the hotkey and type ...
+        3. See error
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Panel and hotkey
+        - Find (apps, files, windows)
+        - Ask (AI answers)
+        - Do (actions on selection or files)
+        - Make (custom commands)
+        - Connect (integrations)
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Solon version
+      description: Shown in Solon's settings, or the commit SHA.
+  - type: input
+    id: environment
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 26.2 on MacBook Pro M4
+  - type: input
+    id: app
+    attributes:
+      label: App involved
+      description: If the problem happens in a specific app (Slack, Safari, Mail...), name it and its version.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots or recordings
+      description: Remove any keys or personal data first.

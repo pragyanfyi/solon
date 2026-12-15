@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Add a "swift" entry once Package.resolved has external dependencies.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]
