@@ -38,3 +38,6 @@ sparkle_private_key*
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Per-developer signing team (see apps/macos/Config/Base.xcconfig)
+apps/macos/Config/Local.xcconfig

@@ -1,0 +1,28 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "SolonKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "SolonCore", targets: ["SolonCore"]),
+        .library(name: "SolonContext", targets: ["SolonContext"]),
+        .library(name: "SolonProviders", targets: ["SolonProviders"]),
+        .library(name: "SolonActions", targets: ["SolonActions"]),
+        .library(name: "SolonUI", targets: ["SolonUI"]),
+    ],
+    targets: [
+        // Pure Swift: the Action model, registry, matching. No AppKit, so it stays fast to test.
+        .target(name: "SolonCore"),
+        // Reads what the user is looking at: frontmost app, selection, Finder, browser.
+        .target(name: "SolonContext", dependencies: ["SolonCore"]),
+        // Model providers: Apple Intelligence today; Claude, OpenAI and agent CLIs later.
+        .target(name: "SolonProviders", dependencies: ["SolonCore"]),
+        // Built-in actions: open apps, and later windows and files.
+        .target(name: "SolonActions", dependencies: ["SolonCore"]),
+        // SwiftUI views and view models for the panel.
+        .target(name: "SolonUI", dependencies: ["SolonCore"]),
+        .testTarget(name: "SolonCoreTests", dependencies: ["SolonCore"]),
+        .testTarget(name: "SolonActionsTests", dependencies: ["SolonActions", "SolonCore"]),
+    ]
+)

@@ -14,7 +14,12 @@ By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development setup
 
-You need macOS 26 or later on Apple Silicon, Xcode 26 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Full details are in [docs/operations/development.md](docs/operations/development.md) once the app is scaffolded.
+```sh
+brew install xcodegen
+make run
+```
+
+You need macOS 26 or later on Apple Silicon and Xcode 27.2. Full details are in [docs/operations/development.md](docs/operations/development.md).
 
 ## Workflow
 
@@ -64,7 +69,7 @@ This adds `Signed-off-by: Your Name <you@example.com>`. Forgot? Run `git rebase 
 
 ## Quality bar
 
-- All CI checks pass (format, build, tests).
+- All CI checks pass: `make lint`, `make test`, `make build`.
 - New behaviour has tests. Bug fixes have a regression test.
 - UI changes include before/after screenshots or a short recording in the PR.
 - Docs are updated when behaviour changes.
