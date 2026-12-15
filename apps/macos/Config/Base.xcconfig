@@ -1,0 +1,12 @@
+// Shared build settings for the Solon app.
+//
+// To sign local builds with your own team (recommended: macOS keeps the Accessibility
+// permission across rebuilds only for a stable signature), create Config/Local.xcconfig
+// with:
+//
+//     DEVELOPMENT_TEAM = YOURTEAMID
+//
+// Local.xcconfig is git-ignored. Without it, builds are signed to run locally only.
+
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"

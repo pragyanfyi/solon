@@ -1,0 +1,100 @@
+import AppKit
+import SolonContext
+import SolonUI
+import SwiftUI
+
+/// Owns the floating command panel and shows or hides it.
+@MainActor
+final class PanelController {
+    private let model: PanelModel
+    private let contextCapture = ContextCapture()
+    private lazy var panel = makePanel()
+
+    init(model: PanelModel) {
+        self.model = model
+    }
+
+    var isVisible: Bool { panel.isVisible }
+
+    func prewarm() {
+        _ = panel
+    }
+
+    func toggle() {
+        isVisible ? hide() : show()
+    }
+
+    func show() {
+        // Capture first: once the panel is key, the "current" app would be Solon.
+        model.prepareForShow(context: contextCapture.snapshot())
+        position(panel)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func hide() {
+        // A non-activating panel never took focus from the previous app,
+        // so ordering it out returns focus there.
+        panel.orderOut(nil)
+    }
+
+    private func makePanel() -> FloatingPanel {
+        let panel = FloatingPanel(onDismiss: { [weak self] in self?.hide() })
+        let hosting = NSHostingView(rootView: PanelView(model: model))
+        hosting.sizingOptions = [.intrinsicContentSize]
+        panel.contentView = hosting
+        return panel
+    }
+
+    /// Horizontally centered, a fifth of the way down the screen with the mouse.
+    private func position(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        let screen =
+            NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        guard let frame = screen?.visibleFrame else { return }
+        let size = panel.contentView?.fittingSize ?? panel.frame.size
+        let origin = NSPoint(
+            x: frame.midX - size.width / 2,
+            y: frame.maxY - frame.height / 5 - size.height
+        )
+        panel.setFrameTopLeftPoint(NSPoint(x: origin.x, y: origin.y + size.height))
+    }
+}
+
+/// A borderless panel that floats above other apps, including full-screen ones, and
+/// takes keyboard focus without activating Solon.
+final class FloatingPanel: NSPanel {
+    private let onDismiss: () -> Void
+
+    init(onDismiss: @escaping () -> Void) {
+        self.onDismiss = onDismiss
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 56),
+            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        isFloatingPanel = true
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isMovableByWindowBackground = false
+        animationBehavior = .utilityWindow
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    /// Esc.
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss()
+    }
+
+    /// Clicking anywhere else hides the panel.
+    override func resignKey() {
+        super.resignKey()
+        onDismiss()
+    }
+}
