@@ -126,6 +126,33 @@ else
   echo "[dry-run] would create/update ruleset:"; echo "$RULESET"
 fi
 
+echo "== Tag ruleset: Protect release tags"
+# Only admins create v* tags (they bypass the creation rule); nobody may move or delete them.
+TAG_RULESET='{
+  "name": "Protect release tags",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "bypass_actors": [
+    {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+  ],
+  "rules": [
+    {"type": "creation"},
+    {"type": "update"},
+    {"type": "deletion"}
+  ]
+}'
+if [ "$APPLY" -eq 1 ]; then
+  existing="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect release tags") | .id' || true)"
+  if [ -n "$existing" ]; then
+    echo "$TAG_RULESET" | gh api -X PUT "repos/$REPO/rulesets/$existing" --input -
+  else
+    echo "$TAG_RULESET" | gh api -X POST "repos/$REPO/rulesets" --input -
+  fi
+else
+  echo "[dry-run] would create/update tag ruleset:"; echo "$TAG_RULESET"
+fi
+
 echo "== Remove overlapping default labels"
 for l in bug documentation enhancement question; do
   run gh label delete "$l" --repo "$REPO" --yes || true

@@ -81,7 +81,7 @@ AI tools are fine. You are responsible for every line you submit: understand it,
 
 ## Releases
 
-Maintainers do not tag by hand. [release-please](https://github.com/googleapis/release-please) reads merged commits, opens a release PR with the version bump and `CHANGELOG.md`, and merging that PR publishes the release. Never edit `CHANGELOG.md` manually. See [docs/operations/releasing.md](docs/operations/releasing.md).
+A maintainer releases by pushing a version tag (`v0.2.0`). A tag-triggered workflow will build, sign, notarize and publish it (issue #5). Release notes are generated from merged PR titles, which is one more reason PR titles must follow the convention above. There is no `CHANGELOG.md` to edit. See [docs/operations/releasing.md](docs/operations/releasing.md).
 
 ## Architecture decisions
 

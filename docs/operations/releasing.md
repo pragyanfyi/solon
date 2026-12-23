@@ -1,68 +1,60 @@
 # Releasing
 
-Releases are automated by [release-please](https://github.com/googleapis/release-please). Nobody tags by hand and nobody edits `CHANGELOG.md`.
+Solon is released by pushing a version tag. There are no release PRs and no version-bump commits. See ADR 0005 for why.
 
-## How it works
+> **Status:** the release workflow is not built yet (issue #5). Until it is, pushing a tag does nothing beyond creating the tag. Everything below the first section describes the planned pipeline.
 
-1. PRs are squash-merged to `main` with Conventional Commit titles.
-2. On every push to `main`, the `Release Please` workflow reads the commits since the last release and opens or updates a single **release PR** (`chore(release): X.Y.Z`) with the version bump and the generated `CHANGELOG.md`.
-3. When a maintainer merges the release PR, release-please creates the `vX.Y.Z` tag and the GitHub Release.
+## Cutting a release
 
-Signing, notarization, the Sparkle appcast and the Homebrew cask are planned as a job in the same workflow that runs only when a release was created (issue #5). Until then a release has no downloadable app.
+1. Make sure `main` is green and contains everything you want to ship.
+2. Choose the version (SemVer, `0.x` while Solon is young):
 
-| Commit type | Effect while `0.x` | Effect from `1.0.0` |
-| --- | --- | --- |
-| `feat` | minor (0.1.0 → 0.2.0) | minor |
-| `fix`, `perf` | patch | patch |
-| `feat!` / `BREAKING CHANGE:` | minor (`bump-minor-pre-major`) | major |
-| `docs`, `chore`, `ci`, `build`, `test`, `style` | none, hidden from changelog | none |
+   | Since the last release, `main` has… | Bump | Example |
+   | --- | --- | --- |
+   | only `fix` / `perf` PRs | patch | 0.3.0 → 0.3.1 |
+   | any `feat` PR, or a breaking change while `0.x` | minor | 0.3.1 → 0.4.0 |
+   | a breaking change after `1.0.0` | major | 1.4.2 → 2.0.0 |
 
-### Where the version lives
-
-| File | Updated by |
-| --- | --- |
-| `.release-please-manifest.json` | release-please (its record of the last release) |
-| `version.txt` | release-please (`simple` release type) |
-| `apps/macos/project.yml` → `MARKETING_VERSION` | release-please, via the `# x-release-please-version` comment on that line. Do not remove the comment. |
-
-The build number (`CURRENT_PROJECT_VERSION`) is not stored: the release build will set it to the commit count (`git rev-list --count HEAD`), so it always increases, which Sparkle requires.
-
-## Why a GitHub App token
-
-Events created with the default `GITHUB_TOKEN` do not trigger other workflows. A release PR opened with it would never run `Check`, `DCO` or `Validate PR title`, and branch protection would block it forever. The workflow therefore uses a short-lived token minted from a GitHub App. For the same reason, release building runs inside this workflow rather than in a separate "on release published" workflow.
-
-## One-time setup: GitHub App
-
-1. GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App**.
-2. Fields:
-   - Name: `Solon Release Bot` (must be globally unique; add a suffix if taken)
-   - Homepage URL: `https://github.com/pragyanfyi/solon`
-   - Webhook: **uncheck Active**
-   - Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (release-please manages labels), Metadata: Read (automatic)
-   - Where can this app be installed: **Only on this account**
-3. Create the app. Note the **Client ID** (starts with `Iv`), not the numeric App ID.
-4. On the app page, under **Private keys**, choose **Generate a private key**. A `.pem` file downloads. Ignore "Client secrets" (OAuth only).
-5. **Install App** on your account, selecting **only** the `solon` repository. (Later, also select `homebrew-tap` so releases can update the cask.)
-6. Store the credentials in the repo:
+   To see what changed: `git log --oneline $(git describe --tags --abbrev=0)..origin/main`.
+3. Tag the commit on `main` and push the tag:
 
    ```sh
-   gh variable set RELEASE_APP_CLIENT_ID --repo pragyanfyi/solon --body "<client id>"
-   gh secret set RELEASE_APP_PRIVATE_KEY --repo pragyanfyi/solon < path/to/downloaded.pem
+   git switch main && git pull
+   git tag -a v0.2.0 -m "v0.2.0"
+   git push origin v0.2.0
    ```
-7. Delete the downloaded `.pem` from your machine.
+4. Watch the `Release` workflow in the Actions tab. When it finishes, check the GitHub Release, and that Sparkle offers the update to an older installed build.
 
-## Operating it
+Never move or delete a published `v*` tag. Installed copies and the Homebrew cask point at it. To fix a bad release, ship a new patch version.
 
-- **First release:** nothing is released until there is a `feat` or `fix` commit. The manifest starts at `0.0.0`, which release-please treats as unset, so `initial-version: 0.1.0` sets the first version.
-- **Force a version:** add a `Release-As: 0.1.0` footer to a commit on `main`.
-- **Re-run:** push any commit, or re-run the workflow from the Actions tab.
-- **Never** edit `CHANGELOG.md`, `version.txt` or the manifest manually.
+## What the release workflow will do (issue #5)
 
-## Troubleshooting
+Triggered by pushing a `v*` tag:
 
-| Symptom | Likely cause |
+1. Check out the tag and verify it points to a commit on `main`.
+2. Archive a Release build (arm64) with:
+   - `MARKETING_VERSION` = the tag without the `v` (`v0.2.0` → `0.2.0`)
+   - `CURRENT_PROJECT_VERSION` = `git rev-list --count HEAD`, which always increases, as Sparkle requires
+3. Sign with the Developer ID Application certificate, notarize with `notarytool`, and staple.
+4. Zip the app, sign the zip with Sparkle's EdDSA key, and generate `appcast.xml`.
+5. Create the GitHub Release with notes generated from merged PR titles, and attach `Solon.zip` and `appcast.xml`. Sparkle's feed URL is `https://github.com/pragyanfyi/solon/releases/latest/download/appcast.xml`.
+6. Update the cask in `pragyanfyi/homebrew-tap`.
+
+### Secrets it will need
+
+| Secret | What it is |
 | --- | --- |
-| `create-github-app-token` fails | Variable or secret missing, or the App is not installed on this repo |
-| Release PR opens but has no checks | The PR was opened by `GITHUB_TOKEN`; check the workflow uses the App token |
-| Release PR title check fails | `pull-request-title-pattern` in `release-please-config.json` must stay `chore(release): ${version}` |
-| App shows the wrong version | The `# x-release-please-version` comment was removed from `project.yml` |
+| `DEVELOPER_ID_CERT_P12` / `DEVELOPER_ID_CERT_PASSWORD` | The Developer ID Application certificate, exported as `.p12` (base64) |
+| `NOTARY_KEY_P8` / `NOTARY_KEY_ID` / `NOTARY_ISSUER_ID` | An App Store Connect API key for notarization |
+| `SPARKLE_ED_PRIVATE_KEY` | The Sparkle EdDSA private key. **Back it up.** If it is lost, installed copies cannot verify future updates. |
+| `HOMEBREW_TAP_TOKEN` | A fine-grained token that can push to `pragyanfyi/homebrew-tap` only |
+
+These are used only by the tag-triggered workflow, never by pull request runs.
+
+## Versions in local builds
+
+`project.yml` sets `MARKETING_VERSION: 0.0.0`, so a local or CI build reports 0.0.0. Only release builds carry a real version.
+
+## Tag protection
+
+`scripts/setup-repo.sh` adds a "Protect release tags" ruleset: only repository admins can create `v*` tags, and nobody can update or delete them.
