@@ -6,7 +6,7 @@ Solon is released by pushing a version tag. There are no release PRs and no vers
 
 ## Cutting a release
 
-1. Make sure `main` is green and contains everything you want to ship.
+1. Make sure `main` is green and contains everything you want to ship. The commit you tag must not already have a release tag: every release needs at least one new commit (see "Build numbers" below).
 2. Choose the version (SemVer, `0.x` while Solon is young):
 
    | Since the last release, `main` has… | Bump | Example |
@@ -31,10 +31,10 @@ Never move or delete a published `v*` tag. Installed copies and the Homebrew cas
 
 Triggered by pushing a `v*` tag:
 
-1. Check out the tag and verify it points to a commit on `main`.
+1. Check out the tag and verify it points to a commit on `main` that carries no other `v*` tag.
 2. Archive a Release build (arm64) with:
    - `MARKETING_VERSION` = the tag without the `v` (`v0.2.0` → `0.2.0`)
-   - `CURRENT_PROJECT_VERSION` = `git rev-list --count HEAD`, which always increases, as Sparkle requires
+   - `CURRENT_PROJECT_VERSION` = `git rev-list --count HEAD` (see "Build numbers")
 3. Sign with the Developer ID Application certificate, notarize with `notarytool`, and staple.
 4. Zip the app, sign the zip with Sparkle's EdDSA key, and generate `appcast.xml`.
 5. Create the GitHub Release with notes generated from merged PR titles, and attach `Solon.zip` and `appcast.xml`. Sparkle's feed URL is `https://github.com/pragyanfyi/solon/releases/latest/download/appcast.xml`.
@@ -51,10 +51,19 @@ Triggered by pushing a `v*` tag:
 
 These are used only by the tag-triggered workflow, never by pull request runs.
 
+## Build numbers
+
+Sparkle orders updates by build number, so every release needs a higher one than the last. The build number is the commit count of the tagged commit. Because `main` has linear history, a later commit always has a higher count. Two tags on the same commit would share a count, so the workflow will refuse a tag on a commit that already has a release tag.
+
 ## Versions in local builds
 
 `project.yml` sets `MARKETING_VERSION: 0.0.0`, so a local or CI build reports 0.0.0. Only release builds carry a real version.
 
 ## Tag protection
 
-`scripts/setup-repo.sh` adds a "Protect release tags" ruleset: only repository admins can create `v*` tags, and nobody can update or delete them.
+`scripts/setup-repo.sh` applies two rulesets to `v*` tags:
+
+- **Release tags: admins create** — only repository admins can create them.
+- **Release tags: immutable** — nobody, admins included, can update or delete them.
+
+If a tag was pushed by mistake and nothing was published from it, an admin can delete it by temporarily disabling "Release tags: immutable" in Settings → Rules, then re-enabling it.

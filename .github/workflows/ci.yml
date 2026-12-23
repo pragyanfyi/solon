@@ -29,6 +29,14 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: make lint
+      # The Xcode project is generated from project.yml and must never be committed.
+      - name: No committed Xcode project
+        run: |
+          if git ls-files | grep -q '\.xcodeproj/'; then
+            git ls-files | grep '\.xcodeproj/'
+            echo "::error::Remove the committed .xcodeproj; edit apps/macos/project.yml and run make project."
+            exit 1
+          fi
 
   build:
     name: Test and build

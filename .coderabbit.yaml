@@ -26,7 +26,6 @@ reviews:
   # Generated files add noise and no signal.
   path_filters:
     - "!**/Package.resolved"
-    - "!**/*.xcodeproj/**"
     - "!**/Assets.xcassets/**"
 
   path_instructions:

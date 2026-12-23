@@ -126,31 +126,45 @@ else
   echo "[dry-run] would create/update ruleset:"; echo "$RULESET"
 fi
 
-echo "== Tag ruleset: Protect release tags"
-# Only admins create v* tags (they bypass the creation rule); nobody may move or delete them.
-TAG_RULESET='{
-  "name": "Protect release tags",
+echo "== Tag rulesets: release tags"
+# Two rulesets, because a bypass applies to every rule in its ruleset:
+# admins may create v* tags, but nobody (admins included) may move or delete them.
+upsert_ruleset() { # name json
+  local name="$1" body="$2"
+  if [ "$APPLY" -eq 1 ]; then
+    local existing
+    existing="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name==\"$name\") | .id" || true)"
+    if [ -n "$existing" ]; then
+      echo "$body" | gh api -X PUT "repos/$REPO/rulesets/$existing" --input -
+    else
+      echo "$body" | gh api -X POST "repos/$REPO/rulesets" --input -
+    fi
+  else
+    echo "[dry-run] would create/update ruleset \"$name\":"; echo "$body"
+  fi
+}
+upsert_ruleset "Release tags: admins create" '{
+  "name": "Release tags: admins create",
   "target": "tag",
   "enforcement": "active",
   "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
   "bypass_actors": [
     {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
   ],
-  "rules": [
-    {"type": "creation"},
-    {"type": "update"},
-    {"type": "deletion"}
-  ]
+  "rules": [{"type": "creation"}]
 }'
-if [ "$APPLY" -eq 1 ]; then
-  existing="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect release tags") | .id' || true)"
-  if [ -n "$existing" ]; then
-    echo "$TAG_RULESET" | gh api -X PUT "repos/$REPO/rulesets/$existing" --input -
-  else
-    echo "$TAG_RULESET" | gh api -X POST "repos/$REPO/rulesets" --input -
-  fi
-else
-  echo "[dry-run] would create/update tag ruleset:"; echo "$TAG_RULESET"
+upsert_ruleset "Release tags: immutable" '{
+  "name": "Release tags: immutable",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "bypass_actors": [],
+  "rules": [{"type": "update"}, {"type": "deletion"}]
+}'
+# Replaced by the two rulesets above.
+legacy="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect release tags") | .id' 2>/dev/null || true)"
+if [ -n "$legacy" ]; then
+  run gh api -X DELETE "repos/$REPO/rulesets/$legacy"
 fi
 
 echo "== Remove overlapping default labels"
