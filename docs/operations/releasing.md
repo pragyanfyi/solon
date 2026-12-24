@@ -31,7 +31,9 @@ Never move or delete a published `v*` tag. Installed copies and the Homebrew cas
 
 Triggered by pushing a `v*` tag:
 
-1. Check out the tag and verify it points to a commit on `main` that carries no other `v*` tag.
+1. Check out the tag and verify that:
+   - it points to a commit on `main`;
+   - if there is a previous release (the highest other `v*` tag by SemVer), it has a lower version, and its commit is an ancestor of the tagged commit but not the same commit.
 2. Archive a Release build (arm64) with:
    - `MARKETING_VERSION` = the tag without the `v` (`v0.2.0` → `0.2.0`)
    - `CURRENT_PROJECT_VERSION` = `git rev-list --count HEAD` (see "Build numbers")
@@ -53,7 +55,7 @@ These are used only by the tag-triggered workflow, never by pull request runs.
 
 ## Build numbers
 
-Sparkle orders updates by build number, so every release needs a higher one than the last. The build number is the commit count of the tagged commit. Because `main` has linear history, a later commit always has a higher count. Two tags on the same commit would share a count, so the workflow will refuse a tag on a commit that already has a release tag.
+Sparkle orders updates by build number, so every release needs a higher one than the last. The build number is the commit count of the tagged commit. Because `main` has linear history, a later commit always has a higher count. But a tag on the same commit as the previous release would share its count, and a tag on an older commit would get a lower one. So the workflow will refuse any tag whose commit does not come strictly after the previous release's commit (step 1 above).
 
 ## Versions in local builds
 
@@ -66,4 +68,11 @@ Sparkle orders updates by build number, so every release needs a higher one than
 - **Release tags: admins create** — only repository admins can create them.
 - **Release tags: immutable** — nobody, admins included, can update or delete them.
 
-If a tag was pushed by mistake and nothing was published from it, an admin can delete it by temporarily disabling "Release tags: immutable" in Settings → Rules, then re-enabling it.
+If a tag was pushed by mistake and nothing was published from it, an admin can delete just that tag. Leave the rest of the ruleset in force:
+
+1. In Settings → Rules → "Release tags: immutable", add the exact ref (for example `refs/tags/v0.2.0`) as an excluded target. Rulesets support include and exclude patterns ([GitHub docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository), read 2026-12-24).
+2. Delete the tag: `git push origin :refs/tags/v0.2.0`.
+3. Remove the exclusion, or re-run `scripts/setup-repo.sh --apply`, which resets it to none.
+4. Before the next release, confirm that the exclude list is empty again:
+   `gh api repos/pragyanfyi/solon/rulesets --jq '.[] | select(.name=="Release tags: immutable") | .id' | xargs -I{} gh api repos/pragyanfyi/solon/rulesets/{} --jq .conditions.ref_name.exclude`
+   It should print `[]`.

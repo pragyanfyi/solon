@@ -116,7 +116,7 @@ RULESET='{
 }'
 
 if [ "$APPLY" -eq 1 ]; then
-  existing="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect main") | .id' || true)"
+  existing="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect main") | .id')"
   if [ -n "$existing" ]; then
     echo "$RULESET" | gh api -X PUT "repos/$REPO/rulesets/$existing" --input -
   else
@@ -133,7 +133,7 @@ upsert_ruleset() { # name json
   local name="$1" body="$2"
   if [ "$APPLY" -eq 1 ]; then
     local existing
-    existing="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name==\"$name\") | .id" || true)"
+    existing="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name==\"$name\") | .id")"
     if [ -n "$existing" ]; then
       echo "$body" | gh api -X PUT "repos/$REPO/rulesets/$existing" --input -
     else
@@ -162,7 +162,7 @@ upsert_ruleset "Release tags: immutable" '{
   "rules": [{"type": "update"}, {"type": "deletion"}]
 }'
 # Replaced by the two rulesets above.
-legacy="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect release tags") | .id' 2>/dev/null || true)"
+legacy="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="Protect release tags") | .id')"
 if [ -n "$legacy" ]; then
   run gh api -X DELETE "repos/$REPO/rulesets/$legacy"
 fi
