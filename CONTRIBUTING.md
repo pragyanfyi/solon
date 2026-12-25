@@ -79,6 +79,10 @@ This adds `Signed-off-by: Your Name <you@example.com>`. Forgot? Run `git rebase 
 
 AI tools are fine. You are responsible for every line you submit: understand it, test it, and be able to explain it. If an agent did substantial work, say which model and tool at the end of the PR description.
 
+## Releases
+
+A maintainer releases by pushing a version tag (`v0.2.0`). A tag-triggered workflow will build, sign, notarize and publish it (issue #5). Release notes are generated from merged PR titles, which is one more reason PR titles must follow the convention above. There is no `CHANGELOG.md` to edit. See [docs/operations/releasing.md](docs/operations/releasing.md).
+
 ## Architecture decisions
 
 Significant decisions are recorded as ADRs in [docs/adr](docs/adr). If your change alters architecture, add one.

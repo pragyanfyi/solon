@@ -15,7 +15,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
-    MARKETING_VERSION: 0.1.0
+    # Local builds only. Release builds set it from the git tag (docs/operations/releasing.md).
+    MARKETING_VERSION: 0.0.0
     CURRENT_PROJECT_VERSION: 1
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
