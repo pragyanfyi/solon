@@ -33,6 +33,7 @@ Triggered by pushing a `v*` tag:
 
 1. Check out the tag and verify that:
    - it points to a commit on `main`;
+   - no other `v*` tag points to that commit;
    - if there is a previous release (the highest other `v*` tag by SemVer), it has a lower version, and its commit is an ancestor of the tagged commit but not the same commit.
 2. Archive a Release build (arm64) with:
    - `MARKETING_VERSION` = the tag without the `v` (`v0.2.0` → `0.2.0`)
@@ -72,7 +73,7 @@ If a tag was pushed by mistake and nothing was published from it, an admin can d
 
 1. In Settings → Rules → "Release tags: immutable", add the exact ref (for example `refs/tags/v0.2.0`) as an excluded target. Rulesets support include and exclude patterns ([GitHub docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository), read 2026-12-24).
 2. Delete the tag: `git push origin :refs/tags/v0.2.0`.
-3. Remove the exclusion, or re-run `scripts/setup-repo.sh --apply`, which resets it to none.
+3. Remove the exclusion in the same settings page. (Re-running `scripts/setup-repo.sh --apply --with-ci-check` also resets it. Keep `--with-ci-check`: without it the script rewrites "Protect main" without the required `Check`.)
 4. Before the next release, confirm that the exclude list is empty again:
    `gh api repos/pragyanfyi/solon/rulesets --jq '.[] | select(.name=="Release tags: immutable") | .id' | xargs -I{} gh api repos/pragyanfyi/solon/rulesets/{} --jq .conditions.ref_name.exclude`
    It should print `[]`.
