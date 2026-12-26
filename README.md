@@ -16,7 +16,7 @@ Solon is a free, open-source, native macOS app. It is one panel that already kno
 | **Make**: create commands by describing them | `⌥1 opens Xcode` · `make a standup command that opens Linear and my calendar` |
 | **Connect**: GitHub, Linear, Slack and more, as native lists | `my open PRs` · `file a bug in Linear: login button misaligned` |
 
-Commands you make are saved as deterministic recipes. AI writes them once; after that they run instantly, offline and at no cost.
+Commands you make are saved as recipes: plain lists of steps you can read and edit. AI writes them once; after that they run without AI, unless a step needs it (such as "summarize this"), and those are labelled.
 
 ## Principles
 
