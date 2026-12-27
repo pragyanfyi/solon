@@ -30,7 +30,7 @@ To test an app: put something on the clipboard, select a word, press ⌥Space an
 | TextEdit 1.21 (macOS 27.2.1) | Native | Yes | Yes | Yes | Yes |
 | Notes | Native | Not tested | Not tested | Not tested | Not tested |
 | Mail | Native, web editor | Not tested | Not tested | Not tested | Not tested |
-| Safari | Browser | Not tested | Not tested | Not tested | Not tested |
+| Safari 27.2 (macOS 27.2.1) | Browser | Yes | Yes | Yes | Yes |
 | Chrome | Browser | Not tested | Not tested | Not tested | Not tested |
 | Slack | Electron | Not tested | Not tested | Not tested | Not tested |
 | VS Code | Electron | Not tested | Not tested | Not tested | Not tested |
