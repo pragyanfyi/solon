@@ -56,7 +56,7 @@ make test    # Swift Testing, SolonKit only
 make build   # the app
 ```
 
-CI runs the same commands. `make format` fixes formatting.
+CI runs the same commands, with `make lint` on Linux. `make format` fixes formatting.
 
 ## Troubleshooting
 
