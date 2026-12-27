@@ -29,6 +29,10 @@ public final class PanelModel {
     /// Called after an action runs, with what it returned.
     public var onResult: (ActionResult) -> Void = { _ in }
 
+    /// Called when an action fails, with the message to show. The action may have hidden
+    /// the panel by then.
+    public var onFailure: (String) -> Void = { _ in }
+
     public init(registry: ActionRegistry = ActionRegistry()) {
         self.registry = registry
         refresh()
@@ -40,6 +44,11 @@ public final class PanelModel {
         status = nil
         query = ""
         focusRequest += 1
+    }
+
+    /// Shows a short message under the results.
+    public func report(_ message: String) {
+        status = message
     }
 
     public func moveSelection(by offset: Int) {
@@ -63,7 +72,9 @@ public final class PanelModel {
             )
             onResult(result)
         } catch {
-            status = "\(action.title) failed: \(error.localizedDescription)"
+            let message = "\(action.title) failed: \(error.localizedDescription)"
+            status = message
+            onFailure(message)
         }
     }
 

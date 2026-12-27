@@ -43,7 +43,7 @@ Find your team ID in Xcode under Settings → Accounts, or in your certificate's
 | Module | Responsibility |
 | --- | --- |
 | `SolonCore` | `Action`, `ActionRegistry`, `FuzzyMatcher`, `ContextSnapshot`. Foundation only. |
-| `SolonContext` | Context providers: frontmost app; next selection, Finder, browser. |
+| `SolonContext` | Context providers: frontmost app and selected text; next Finder, browser. `SelectionEditor` replaces the selection. |
 | `SolonProviders` | `ModelProvider` and `AppleIntelligenceProvider`. |
 | `SolonActions` | Built-in actions, such as opening apps. |
 | `SolonUI` | `PanelModel` and `PanelView`. |

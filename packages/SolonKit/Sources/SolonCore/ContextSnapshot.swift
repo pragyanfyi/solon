@@ -17,24 +17,37 @@ public struct ContextSnapshot: Sendable, Equatable {
         }
     }
 
+    /// What is known about the selected text.
+    public enum Selection: Sendable, Equatable {
+        /// The app does not report its selection. There may still be one.
+        case unknown
+        /// Nothing is selected.
+        case none
+        case text(String)
+    }
+
     public var frontmostApp: App?
-    public var selectedText: String?
+    public var selection: Selection
     public var finderSelection: [URL]
     public var browserURL: URL?
     public var capturedAt: Date
 
     public init(
         frontmostApp: App? = nil,
-        selectedText: String? = nil,
+        selection: Selection = .unknown,
         finderSelection: [URL] = [],
         browserURL: URL? = nil,
         capturedAt: Date = .now
     ) {
         self.frontmostApp = frontmostApp
-        self.selectedText = selectedText
+        self.selection = selection
         self.finderSelection = finderSelection
         self.browserURL = browserURL
         self.capturedAt = capturedAt
+    }
+
+    public var selectedText: String? {
+        if case .text(let text) = selection { text } else { nil }
     }
 
     public static var empty: ContextSnapshot { ContextSnapshot() }

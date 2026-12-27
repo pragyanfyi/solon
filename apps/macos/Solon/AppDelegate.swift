@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SolonActions
+import SolonContext
 import SolonCore
 import SolonUI
 
@@ -8,11 +9,16 @@ import SolonUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = PanelModel()
     private(set) lazy var panel = PanelController(model: model)
+    private let selection = SelectionEditor()
     private var toggleHotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        model.registry = ActionRegistry(ApplicationCatalog().applications())
+        selection.yieldFocus = { [weak self] in self?.panel.hide() }
+        var registry = ActionRegistry(ApplicationCatalog().applications())
+        registry.register(UppercaseSelectionAction(selection: selection))
+        model.registry = registry
         model.onResult = { [weak self] result in self?.handle(result) }
+        model.onFailure = { [weak self] message in self?.showFailure(message) }
 
         // ⌥Space by default. Configurable hotkeys arrive with Make mode.
         toggleHotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) {
@@ -28,11 +34,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handle(_ result: ActionResult) {
         switch result {
-        case .dismiss, .replaceSelection:
-            // Replacing the selection lands with issue #3.
+        case .dismiss:
             panel.hide()
+        case .replaceSelection(let text):
+            replaceSelection(with: text, in: model.context)
         case .message, .text:
             break
         }
+    }
+
+    private func replaceSelection(with text: String, in context: ContextSnapshot) {
+        Task {
+            do {
+                try await selection.replaceSelection(with: text, in: context)
+            } catch {
+                showFailure(error.localizedDescription)
+            }
+        }
+    }
+
+    private func showFailure(_ message: String) {
+        // Showing the panel clears its status, so report afterwards.
+        if !panel.isVisible { panel.show() }
+        model.report(message)
     }
 }
