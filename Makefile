@@ -4,6 +4,8 @@ PROJECT_DIR  := apps/macos
 PROJECT      := $(PROJECT_DIR)/Solon.xcodeproj
 DERIVED_DATA := build/DerivedData
 SWIFT_DIRS   := $(PACKAGE) $(PROJECT_DIR)/Solon
+# The command that runs Swift for lint. CI runs it in a Linux container.
+LINT_SWIFT   ?= swift
 # Extra xcodebuild settings, e.g. CODE_SIGNING_ALLOWED=NO in CI.
 XCODEBUILD_FLAGS ?=
 
@@ -30,7 +32,7 @@ format: ## Format all Swift code in place
 	swift format --in-place --recursive --parallel $(SWIFT_DIRS)
 
 lint: ## Check formatting and style (what CI runs)
-	swift format lint --strict --recursive --parallel $(SWIFT_DIRS)
+	$(LINT_SWIFT) format lint --strict --recursive --parallel $(SWIFT_DIRS)
 
 clean: ## Remove build output
 	rm -rf build $(PACKAGE)/.build
