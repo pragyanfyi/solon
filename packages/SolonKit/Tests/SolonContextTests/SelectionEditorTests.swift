@@ -117,6 +117,29 @@ private final class FakeKeys: CommandKeySending {
         #expect(clipboard == "newer")
     }
 
+    @Test func copiedSelectionIsCheckedAgainBeforeItIsReplaced() async throws {
+        setClipboard("mine")
+        let editor = editor()
+        let context = context(.unknown)
+        var selected = "old"
+        var pasted: [String?] = []
+        keys.onPress = { key in
+            if key == "c" { setClipboard(selected) } else { pasted.append(clipboard) }
+        }
+        _ = try await editor.selectedText(for: context)
+        try await editor.replaceSelection(with: "new", in: context)
+        #expect(pasted == ["new"])
+
+        _ = try await editor.selectedText(for: context)
+        selected = "other"
+        await #expect(throws: SelectionError.selectionChanged) {
+            try await editor.replaceSelection(with: "new", in: context)
+        }
+        #expect(pasted == ["new"])
+        #expect(accessibility.replacedWith == ["new"])
+        #expect(clipboard == "mine")
+    }
+
     /// The app may still apply the change, so pasting as well could insert it twice.
     @Test func uncertainReplacementIsNotRetried() async {
         accessibility.replacement = .uncertain

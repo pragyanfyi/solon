@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var toggleHotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        selection.yieldFocus = { [weak self] in self?.panel.hide() }
+        selection.yieldFocus = { [weak self] in self?.panel.yieldFocus() }
         var registry = ActionRegistry(ApplicationCatalog().applications())
         registry.register(UppercaseSelectionAction(selection: selection))
         model.registry = registry

@@ -26,6 +26,9 @@ public final class SelectionEditor: SelectionReading {
     private let timing: Timing
     private let frontmostProcess: () -> Int32?
     private var isBusy = false
+    /// Text read with ⌘C, and what it was read for. Accessibility cannot tell whether that
+    /// selection has changed since.
+    private var lastCopy: (context: ContextSnapshot, text: String)?
 
     public convenience init() {
         self.init(
@@ -56,7 +59,9 @@ public final class SelectionEditor: SelectionReading {
         }
         return try await exclusively {
             try await focusTarget(of: context)
-            return try await copySelection()
+            let text = try await copySelection()
+            lastCopy = (context, text)
+            return text
         }
     }
 
@@ -71,6 +76,11 @@ public final class SelectionEditor: SelectionReading {
                 switch accessibility.selection(in: process) {
                 case .text(original), .unknown: break
                 case .text, .none: throw SelectionError.selectionChanged
+                }
+            } else if let copy = lastCopy, copy.context == context {
+                lastCopy = nil
+                guard try await copySelection() == copy.text else {
+                    throw SelectionError.selectionChanged
                 }
             }
             switch accessibility.replaceSelection(with: text, in: process) {

@@ -45,8 +45,11 @@ public final class PanelModel {
     public private(set) var context: ContextSnapshot = .empty
 
     private var proposalTask: Task<Void, Never>?
-    /// The `focusRequest` an action is running for, so ⏎ pressed twice runs it once.
-    private var runningRequest: Int?
+    /// Changes when the panel is opened or dismissed. An action that started in an earlier
+    /// session must not affect this one.
+    private var session = 0
+    /// The session an action is running for, so ⏎ pressed twice runs it once.
+    private var runningSession: Int?
 
     /// Called after an action runs, with what it returned.
     public var onResult: (ActionResult) -> Void = { _ in }
@@ -63,11 +66,18 @@ public final class PanelModel {
     /// Resets the panel for a fresh invocation.
     public func prepareForShow(context: ContextSnapshot) {
         self.context = context
-        cancelProposal()
+        dismiss()
         status = nil
         query = ""
         focusRequest += 1
         refresh()
+    }
+
+    /// Drops the proposal and the result of any action still running, because the user is done
+    /// with them.
+    public func dismiss() {
+        cancelProposal()
+        session += 1
     }
 
     /// Shows a short message under the results.
@@ -103,25 +113,26 @@ public final class PanelModel {
     public func runSelected() async {
         guard rows.indices.contains(selectedIndex),
             let action = action(for: rows[selectedIndex].id),
-            runningRequest != focusRequest
+            runningSession != session
         else { return }
 
-        let request = focusRequest
-        runningRequest = request
-        defer { if runningRequest == request { runningRequest = nil } }
+        let started = session
+        runningSession = started
+        defer { if runningSession == started { runningSession = nil } }
+        let invocation = ActionInvocation(query: query, context: context)
         status = nil
 
         do {
-            let result = try await action.perform(
-                ActionInvocation(query: query, context: context)
-            )
-            // The panel was reopened meanwhile, so this result belongs to another context.
-            guard request == focusRequest else { return }
+            let result = try await action.perform(invocation)
+            guard started == session else { return }
             if case .proposedReplacement(let stream) = result {
+                // The instruction was edited meanwhile, so this answers the old one.
+                guard query == invocation.query else { return }
                 follow(stream, from: action)
             }
             onResult(result)
         } catch {
+            guard started == session else { return }
             fail(action, with: error)
         }
     }

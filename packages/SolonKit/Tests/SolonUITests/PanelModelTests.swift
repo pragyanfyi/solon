@@ -129,3 +129,71 @@ struct ProposalTests {
         #expect(model.rows.map(\.id) == ["test.propose"])
     }
 }
+
+/// Runs until the test lets it finish, like an action waiting for the selection.
+private struct SlowAction: Action {
+    let id: ActionID = "test.slow"
+    let title = "Slow"
+    let started: AsyncStream<Void>.Continuation
+    let finish: AsyncStream<Void>
+    var error: SelectionError?
+
+    func perform(_ invocation: ActionInvocation) async throws -> ActionResult {
+        started.yield()
+        for await _ in finish { break }
+        if let error { throw error }
+        return .proposedReplacement(AsyncThrowingStream { $0.yield("Late") })
+    }
+}
+
+@MainActor
+struct LateResultTests {
+    /// Runs a slow action, does `change` while it is running, then lets it finish.
+    private func run(
+        failing error: SelectionError? = nil, change: (PanelModel) -> Void
+    ) async -> (model: PanelModel, calls: Int) {
+        let (started, didStart) = AsyncStream<Void>.makeStream()
+        let (finish, letFinish) = AsyncStream<Void>.makeStream()
+        let model = PanelModel()
+        model.fallback = SlowAction(started: didStart, finish: finish, error: error)
+        model.query = "make it shorter"
+        var calls = 0
+        model.onResult = { _ in calls += 1 }
+        model.onFailure = { _ in calls += 1 }
+
+        let task = Task { await model.submit() }
+        for await _ in started { break }
+        change(model)
+        letFinish.finish()
+        await task.value
+        return (model, calls)
+    }
+
+    @Test func resultIsShownWhenNothingChanged() async {
+        let (model, calls) = await run { _ in }
+        #expect(model.proposal != nil)
+        #expect(calls == 1)
+    }
+
+    @Test func resultIsDroppedAfterTheInstructionIsEdited() async {
+        let (model, calls) = await run { $0.query = "make it longer" }
+        #expect(model.proposal == nil)
+        #expect(calls == 0)
+    }
+
+    @Test(arguments: [nil, SelectionError.failed])
+    func dismissingDropsTheResultOrError(_ error: SelectionError?) async {
+        let (model, calls) = await run(failing: error) { $0.dismiss() }
+        #expect(model.proposal == nil)
+        #expect(model.status == nil)
+        #expect(calls == 0)
+    }
+
+    @Test(arguments: [nil, SelectionError.failed])
+    func reopeningDropsTheResultOrError(_ error: SelectionError?) async {
+        let (model, calls) = await run(failing: error) { $0.prepareForShow(context: .empty) }
+        #expect(model.proposal == nil)
+        #expect(model.status == nil)
+        #expect(calls == 0)
+    }
+}
