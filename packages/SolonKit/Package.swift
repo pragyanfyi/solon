@@ -23,6 +23,8 @@ let package = Package(
         // SwiftUI views and view models for the panel.
         .target(name: "SolonUI", dependencies: ["SolonCore"]),
         .testTarget(name: "SolonCoreTests", dependencies: ["SolonCore"]),
+        .testTarget(name: "SolonContextTests", dependencies: ["SolonContext", "SolonCore"]),
+        .testTarget(name: "SolonUITests", dependencies: ["SolonUI", "SolonCore"]),
         .testTarget(name: "SolonActionsTests", dependencies: ["SolonActions", "SolonCore"]),
     ]
 )

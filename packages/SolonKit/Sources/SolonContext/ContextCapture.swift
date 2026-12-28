@@ -27,10 +27,10 @@ public struct ContextCapture {
         return snapshot
     }
 
-    /// The providers Solon uses today. Selected text, Finder and browser providers
-    /// come next (see issue #3).
+    /// The providers Solon uses today, in order: the selection provider needs the
+    /// frontmost app. Finder and browser providers come next.
     public static var defaultProviders: [any ContextProvider] {
-        [FrontmostAppProvider()]
+        [FrontmostAppProvider(), SelectedTextProvider()]
     }
 }
 
