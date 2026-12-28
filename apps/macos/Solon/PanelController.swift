@@ -27,11 +27,18 @@ final class PanelController {
     func show() {
         // Capture first: once the panel is key, the "current" app would be Solon.
         model.prepareForShow(context: contextCapture.snapshot())
+        reveal()
+    }
+
+    /// Shows the panel as it was, without capturing the context again.
+    func reveal() {
+        guard !isVisible else { return }
         position(panel)
         panel.makeKeyAndOrderFront(nil)
     }
 
     func hide() {
+        model.cancelProposal()
         // A non-activating panel never took focus from the previous app,
         // so ordering it out returns focus there.
         panel.orderOut(nil)

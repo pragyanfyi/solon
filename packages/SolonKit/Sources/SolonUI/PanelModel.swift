@@ -11,11 +11,24 @@ public final class PanelModel {
         public let subtitle: String?
     }
 
+    /// Text a model wrote to replace the selection. Nothing changes until it is accepted.
+    public struct Proposal: Equatable {
+        public fileprivate(set) var text = ""
+        public fileprivate(set) var isFinished = false
+    }
+
     public var query: String = "" {
-        didSet { refresh() }
+        didSet {
+            // Text fields also write back the same value, which must not drop a proposal.
+            guard query != oldValue else { return }
+            cancelProposal()
+            refresh()
+        }
     }
     public private(set) var rows: [Row] = []
     public private(set) var selectedIndex: Int = 0
+    /// Shown instead of the results while it is not nil.
+    public private(set) var proposal: Proposal?
     /// A short message shown under the results, such as an error.
     public private(set) var status: String?
     /// Changes every time the panel is shown, so the view can re-focus the search field.
@@ -24,7 +37,16 @@ public final class PanelModel {
     public var registry: ActionRegistry {
         didSet { refresh() }
     }
-    public var context: ContextSnapshot = .empty
+    /// Offered after the matches for any query, such as an action that takes what was typed
+    /// as an instruction.
+    public var fallback: (any Action)? {
+        didSet { refresh() }
+    }
+    public private(set) var context: ContextSnapshot = .empty
+
+    private var proposalTask: Task<Void, Never>?
+    /// The `focusRequest` an action is running for, so ⏎ pressed twice runs it once.
+    private var runningRequest: Int?
 
     /// Called after an action runs, with what it returned.
     public var onResult: (ActionResult) -> Void = { _ in }
@@ -41,9 +63,11 @@ public final class PanelModel {
     /// Resets the panel for a fresh invocation.
     public func prepareForShow(context: ContextSnapshot) {
         self.context = context
+        cancelProposal()
         status = nil
         query = ""
         focusRequest += 1
+        refresh()
     }
 
     /// Shows a short message under the results.
@@ -52,7 +76,7 @@ public final class PanelModel {
     }
 
     public func moveSelection(by offset: Int) {
-        guard !rows.isEmpty else { return }
+        guard proposal == nil, !rows.isEmpty else { return }
         selectedIndex = min(max(selectedIndex + offset, 0), rows.count - 1)
     }
 
@@ -60,26 +84,86 @@ public final class PanelModel {
         if let index = rows.firstIndex(where: { $0.id == id }) { selectedIndex = index }
     }
 
+    /// Stops writing and drops the proposal.
+    public func cancelProposal() {
+        proposalTask?.cancel()
+        proposalTask = nil
+        proposal = nil
+    }
+
+    /// ⏎: accepts the finished proposal, or runs the selected action.
+    public func submit() async {
+        guard let proposal else { return await runSelected() }
+        guard proposal.isFinished else { return }
+        cancelProposal()
+        onResult(.replaceSelection(proposal.text))
+    }
+
     /// Runs the selected action.
     public func runSelected() async {
         guard rows.indices.contains(selectedIndex),
-            let action = registry.action(for: rows[selectedIndex].id)
+            let action = action(for: rows[selectedIndex].id),
+            runningRequest != focusRequest
         else { return }
+
+        let request = focusRequest
+        runningRequest = request
+        defer { if runningRequest == request { runningRequest = nil } }
+        status = nil
 
         do {
             let result = try await action.perform(
                 ActionInvocation(query: query, context: context)
             )
+            // The panel was reopened meanwhile, so this result belongs to another context.
+            guard request == focusRequest else { return }
+            if case .proposedReplacement(let stream) = result {
+                follow(stream, from: action)
+            }
             onResult(result)
         } catch {
-            let message = "\(action.title) failed: \(error.localizedDescription)"
-            status = message
-            onFailure(message)
+            fail(action, with: error)
         }
     }
 
+    private func follow(
+        _ stream: AsyncThrowingStream<String, any Error>, from action: any Action
+    ) {
+        cancelProposal()
+        proposal = Proposal()
+        proposalTask = Task { [weak self] in
+            do {
+                for try await text in stream {
+                    guard !Task.isCancelled else { return }
+                    self?.proposal?.text = text
+                }
+                guard !Task.isCancelled else { return }
+                self?.proposal?.isFinished = true
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.cancelProposal()
+                self?.fail(action, with: error)
+            }
+        }
+    }
+
+    private func fail(_ action: any Action, with error: any Error) {
+        let message = "\(action.title) failed: \(error.localizedDescription)"
+        status = message
+        onFailure(message)
+    }
+
+    private func action(for id: ActionID) -> (any Action)? {
+        registry.action(for: id) ?? (fallback?.id == id ? fallback : nil)
+    }
+
     private func refresh() {
-        rows = registry.search(query).map {
+        var actions = registry.search(query)
+        if let fallback, query.contains(where: { !$0.isWhitespace }) {
+            // With nothing selected it cannot work, so offer it only when it is all there is.
+            if context.selection != .none || actions.isEmpty { actions.append(fallback) }
+        }
+        rows = actions.map {
             Row(id: $0.id, title: $0.title, subtitle: $0.subtitle)
         }
         selectedIndex = 0

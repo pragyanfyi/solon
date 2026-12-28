@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import SolonActions
 import SolonContext
 import SolonCore
+import SolonProviders
 import SolonUI
 
 @MainActor
@@ -17,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var registry = ActionRegistry(ApplicationCatalog().applications())
         registry.register(UppercaseSelectionAction(selection: selection))
         model.registry = registry
+        model.fallback = RewriteSelectionAction(
+            selection: selection, provider: AppleIntelligenceProvider())
         model.onResult = { [weak self] result in self?.handle(result) }
         model.onFailure = { [weak self] message in self?.showFailure(message) }
 
@@ -38,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
         case .replaceSelection(let text):
             replaceSelection(with: text, in: model.context)
+        case .proposedReplacement:
+            // Reading the selection may have hidden the panel.
+            panel.reveal()
         case .message, .text:
             break
         }

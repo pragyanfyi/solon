@@ -10,5 +10,9 @@ private struct FixedSelection: SelectionReading {
 @Test func uppercaseReplacesTheSelection() async throws {
     let action = UppercaseSelectionAction(selection: FixedSelection())
     let result = try await action.perform(.init(query: "", context: .empty))
-    #expect(result == .replaceSelection("STRASSE"))
+    guard case .replaceSelection(let text) = result else {
+        Issue.record("Expected a replacement, got \(result)")
+        return
+    }
+    #expect(text == "STRASSE")
 }

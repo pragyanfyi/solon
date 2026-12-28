@@ -42,10 +42,34 @@ public struct AppleIntelligenceProvider: ModelProvider {
                     }
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: Self.userFacing(error))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// The framework's own messages mention transcripts and context sizes. macOS 27 throws
+    /// `LanguageModelError`; macOS 26 throws `GenerationError`.
+    private static func userFacing(_ error: any Error) -> any Error {
+        if #available(macOS 27.0, *), let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded: return ModelError.inputTooLong
+            case .guardrailViolation, .refusal: return ModelError.declined
+            case .unsupportedLanguageOrLocale: return ModelError.unsupportedLanguage
+            case .rateLimited: return ModelError.busy
+            default: return error
+            }
+        }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize: return ModelError.inputTooLong
+            case .guardrailViolation, .refusal: return ModelError.declined
+            case .unsupportedLanguageOrLocale: return ModelError.unsupportedLanguage
+            case .rateLimited, .concurrentRequests: return ModelError.busy
+            default: return error
+            }
+        }
+        return error
     }
 }
