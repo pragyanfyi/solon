@@ -14,7 +14,10 @@ public struct PanelView: View {
             searchField
             if let proposal = model.proposal {
                 Divider()
-                ProposalView(proposal: proposal)
+                ProposalView(
+                    proposal: proposal,
+                    accept: { Task { await model.submit() } },
+                    cancel: { model.cancelProposal() })
             } else if !model.rows.isEmpty {
                 Divider()
                 results
@@ -89,6 +92,8 @@ public struct PanelView: View {
 /// Text a model is writing, with what ⏎ and Esc do.
 private struct ProposalView: View {
     let proposal: PanelModel.Proposal
+    let accept: () -> Void
+    let cancel: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -104,19 +109,22 @@ private struct ProposalView: View {
                 Divider()
             }
             HStack(spacing: 8) {
-                if proposal.isFinished {
-                    Text("⏎ Replace selection")
-                } else {
+                if !proposal.isFinished {
                     ProgressView().controlSize(.small)
                     Text("Writing…")
                 }
                 Spacer()
-                Text("esc Cancel")
+                Button("Cancel", action: cancel)
+                // The default button, so ⏎ works even after the user clicks the text.
+                Button("Replace", action: accept)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!proposal.isFinished || proposal.isAccepted)
             }
             .font(.callout)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
-            .frame(height: 36)
+            .frame(height: 48)
         }
     }
 }

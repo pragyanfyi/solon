@@ -79,6 +79,17 @@ struct ProposalTests {
 
         await model.submit()
         #expect(replaced() == ["Short."])
+        await model.submit()
+        #expect(replaced() == ["Short."])
+
+        // Replacing failed, so the text is still there to try again.
+        model.report("The selection changed")
+        #expect(model.proposal?.text == "Short.")
+        await model.submit()
+        #expect(replaced() == ["Short.", "Short."])
+        #expect(model.status == nil)
+
+        model.dismiss()
         #expect(model.proposal == nil)
     }
 
@@ -151,13 +162,15 @@ struct LateResultTests {
     /// Runs a slow action, does `change` while it is running, then lets it finish.
     private func run(
         failing error: SelectionError? = nil, change: (PanelModel) -> Void
-    ) async -> (model: PanelModel, calls: Int) {
+    ) async -> (model: PanelModel, calls: Int, outdated: Int) {
         let (started, didStart) = AsyncStream<Void>.makeStream()
         let (finish, letFinish) = AsyncStream<Void>.makeStream()
         let model = PanelModel()
         model.fallback = SlowAction(started: didStart, finish: finish, error: error)
         model.query = "make it shorter"
         var calls = 0
+        var outdated = 0
+        model.onOutdated = { outdated += 1 }
         model.onResult = { _ in calls += 1 }
         model.onFailure = { _ in calls += 1 }
 
@@ -166,34 +179,41 @@ struct LateResultTests {
         change(model)
         letFinish.finish()
         await task.value
-        return (model, calls)
+        return (model, calls, outdated)
     }
 
     @Test func resultIsShownWhenNothingChanged() async {
-        let (model, calls) = await run { _ in }
+        let (model, calls, outdated) = await run { _ in }
         #expect(model.proposal != nil)
         #expect(calls == 1)
+        #expect(outdated == 0)
     }
 
     @Test func resultIsDroppedAfterTheInstructionIsEdited() async {
-        let (model, calls) = await run { $0.query = "make it longer" }
+        let (model, calls, outdated) = await run { $0.query = "make it longer" }
         #expect(model.proposal == nil)
         #expect(calls == 0)
+        // So the app can bring back a panel the action hid.
+        #expect(outdated == 1)
     }
 
     @Test(arguments: [nil, SelectionError.failed])
     func dismissingDropsTheResultOrError(_ error: SelectionError?) async {
-        let (model, calls) = await run(failing: error) { $0.dismiss() }
+        let (model, calls, outdated) = await run(failing: error) { $0.dismiss() }
         #expect(model.proposal == nil)
         #expect(model.status == nil)
         #expect(calls == 0)
+        #expect(outdated == 0)
     }
 
     @Test(arguments: [nil, SelectionError.failed])
     func reopeningDropsTheResultOrError(_ error: SelectionError?) async {
-        let (model, calls) = await run(failing: error) { $0.prepareForShow(context: .empty) }
+        let (model, calls, outdated) = await run(failing: error) {
+            $0.prepareForShow(context: .empty)
+        }
         #expect(model.proposal == nil)
         #expect(model.status == nil)
         #expect(calls == 0)
+        #expect(outdated == 0)
     }
 }

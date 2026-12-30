@@ -22,10 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             selection: selection, provider: AppleIntelligenceProvider())
         model.onResult = { [weak self] result in self?.handle(result) }
         model.onFailure = { [weak self] message in self?.showFailure(message) }
+        model.onOutdated = { [weak self] in self?.panel.reveal() }
 
         // ⌥Space by default. Configurable hotkeys arrive with Make mode.
         toggleHotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) {
-            [weak self] in self?.panel.toggle()
+            [weak self] in self?.togglePanel()
         }
         if toggleHotKey == nil {
             NSLog("Solon: could not register ⌥Space; another app may already use it.")
@@ -33,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Build the panel now so the first show is as fast as later ones.
         panel.prewarm()
+    }
+
+    func togglePanel() {
+        // The panel would take the keyboard while Solon presses ⌘C or ⌘V in the app behind it.
+        guard !selection.isBusy else { return }
+        panel.toggle()
     }
 
     private func handle(_ result: ActionResult) {
@@ -53,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             do {
                 try await selection.replaceSelection(with: text, in: context)
+                panel.hide()
             } catch {
                 showFailure(error.localizedDescription)
             }
@@ -60,8 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showFailure(_ message: String) {
-        // Showing the panel clears its status, so report afterwards.
-        if !panel.isVisible { panel.show() }
+        // Solon may have hidden the panel. Bring it back as it was, with what the user typed.
+        panel.reveal()
         model.report(message)
     }
 }

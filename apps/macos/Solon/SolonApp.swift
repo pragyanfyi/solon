@@ -6,7 +6,7 @@ struct SolonApp: App {
 
     var body: some Scene {
         MenuBarExtra("Solon", image: "MenuBarIcon") {
-            Button("Show Solon") { appDelegate.panel.toggle() }
+            Button("Show Solon") { appDelegate.togglePanel() }
                 .keyboardShortcut(" ", modifiers: .option)
             Divider()
             Button("Quit Solon") { NSApp.terminate(nil) }

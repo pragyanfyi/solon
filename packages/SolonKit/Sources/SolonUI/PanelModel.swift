@@ -15,6 +15,8 @@ public final class PanelModel {
     public struct Proposal: Equatable {
         public fileprivate(set) var text = ""
         public fileprivate(set) var isFinished = false
+        /// The user accepted it and it is being put in place.
+        public fileprivate(set) var isAccepted = false
     }
 
     public var query: String = "" {
@@ -58,6 +60,10 @@ public final class PanelModel {
     /// the panel by then.
     public var onFailure: (String) -> Void = { _ in }
 
+    /// Called when a proposal was dropped because the query changed while its action was
+    /// starting. The action may have hidden the panel by then.
+    public var onOutdated: () -> Void = {}
+
     public init(registry: ActionRegistry = ActionRegistry()) {
         self.registry = registry
         refresh()
@@ -80,9 +86,10 @@ public final class PanelModel {
         session += 1
     }
 
-    /// Shows a short message under the results.
+    /// Shows a short message under the results. An accepted proposal can be tried again.
     public func report(_ message: String) {
         status = message
+        proposal?.isAccepted = false
     }
 
     public func moveSelection(by offset: Int) {
@@ -102,10 +109,14 @@ public final class PanelModel {
     }
 
     /// ⏎: accepts the finished proposal, or runs the selected action.
+    ///
+    /// The proposal stays until the panel is dismissed, so it is not lost if replacing the
+    /// selection fails.
     public func submit() async {
         guard let proposal else { return await runSelected() }
-        guard proposal.isFinished else { return }
-        cancelProposal()
+        guard proposal.isFinished, !proposal.isAccepted else { return }
+        self.proposal?.isAccepted = true
+        status = nil
         onResult(.replaceSelection(proposal.text))
     }
 
@@ -127,7 +138,7 @@ public final class PanelModel {
             guard started == session else { return }
             if case .proposedReplacement(let stream) = result {
                 // The instruction was edited meanwhile, so this answers the old one.
-                guard query == invocation.query else { return }
+                guard query == invocation.query else { return onOutdated() }
                 follow(stream, from: action)
             }
             onResult(result)
