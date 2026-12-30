@@ -245,7 +245,7 @@ struct FileActionTests {
         let reveal = RevealFileAction(url: url)
         #expect(open.title == "report.pdf")
         #expect(open.subtitle == "~/Documents")
-        #expect(reveal.title == "Show report.pdf in Finder")
+        #expect(reveal.title == "Show in Finder")
         #expect(reveal.subtitle == "~/Documents")
         #expect(open.risk == .safe)
         #expect(reveal.risk == .safe)
@@ -257,5 +257,68 @@ struct FileActionTests {
         await #expect(throws: (any Error).self) {
             try await RevealFileAction(url: missing).perform(.init(query: "", context: .empty))
         }
+    }
+}
+
+struct FileSafetyTests {
+    private func file(_ name: String, executable: Bool = false) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "solon-files-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try Data("#!/bin/sh\n".utf8).write(to: url)
+        if executable {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        return url
+    }
+
+    @Test(arguments: ["run.command", "Run.COMMAND", "a.tool", "a.jar", "a.fileloc", "program"])
+    func filesThatRunNeedConfirmation(_ name: String) throws {
+        let action = OpenFileAction(url: try file(name, executable: true))
+        #expect(action.risk == .destructive)
+        #expect(action.preview(for: .init(query: "", context: .empty)).title.contains(name))
+    }
+
+    @Test(arguments: ["notes.txt", "photo.png", "paper.pdf"])
+    func documentsOpenAtOnceEvenIfMarkedExecutable(_ name: String) throws {
+        // Files from a USB drive are all marked executable.
+        #expect(OpenFileAction(url: try file(name, executable: true)).risk == .safe)
+    }
+
+    @Test func theHomeFolderIsSearchedLast() {
+        let home = URL(filePath: "/Users/me", directoryHint: .isDirectory)
+        let other = URL(filePath: "/Volumes/Work", directoryHint: .isDirectory)
+        #expect(
+            FileSource.stages([home, other], home: home).map { $0.map(\.lastPathComponent) }
+                == [["Desktop", "Documents", "Downloads"], ["me", "Work"]])
+        #expect(FileSource.stages([other], home: home) == [[other]])
+        #expect(FileSource.stages([], home: home).isEmpty)
+    }
+
+    @Test func nothingIsSearchedUntilTheUserTurnsItOn() async {
+        let preferences = FilePreferences(
+            defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)") ?? .init())
+        preferences.folders = [home]
+        let index = StubIndex(["/Users/solon-test/notes.txt"])
+        let source = FileSource(
+            preferences: preferences, search: FileSearch(index: index, home: home))
+        for await _ in source.actions(for: "notes") { Issue.record("Searched while off") }
+        #expect(index.predicates.withLock { $0.isEmpty })
+
+        preferences.isEnabled = true
+        var titles: [String] = []
+        for await actions in source.actions(for: "notes") { titles = actions.map(\.title) }
+        #expect(titles == ["notes.txt"])
+    }
+
+    @Test func chosenFoldersAreSaved() {
+        let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)") ?? .init()
+        let preferences = FilePreferences(defaults: defaults)
+        #expect(!preferences.isEnabled)
+        #expect(preferences.folders == [FileSearch.homeFolder])
+        preferences.folders = []
+        #expect(FilePreferences(defaults: defaults).folders.isEmpty)
     }
 }

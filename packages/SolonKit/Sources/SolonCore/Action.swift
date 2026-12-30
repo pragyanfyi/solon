@@ -14,6 +14,9 @@ public protocol Action: Sendable {
     var keywords: [String] { get }
     var risk: RiskLevel { get }
 
+    /// What ⌘⏎ does instead, such as showing a file in Finder.
+    var alternative: (any Action)? { get }
+
     /// What the user sees before confirming. Only asked for when `risk` is destructive.
     func preview(for invocation: ActionInvocation) -> ActionPreview
 
@@ -25,6 +28,7 @@ extension Action {
     public var icon: ActionIcon { .symbol("command") }
     public var keywords: [String] { [] }
     public var risk: RiskLevel { .safe }
+    public var alternative: (any Action)? { nil }
     public func preview(for invocation: ActionInvocation) -> ActionPreview {
         ActionPreview(title: title)
     }

@@ -24,6 +24,13 @@ ADR 0003 says that the panel previews and confirms destructive actions, but not 
 - If an answer stops early, the panel keeps what arrived and says so. A rewrite that stops early is dropped, because half a rewrite must not replace the user's text.
 - `text` shows like a complete answer, and `message` like a status.
 
+### Files and other results that cannot be listed
+
+- `ActionSource` finds actions for a query while the user types, such as opening one of their files. The panel asks it after a short pause and stops it when the query changes. A source can yield quick results first and better ones later.
+- `Action` gains `alternative`, which ⌘⏎ runs, such as showing a file in Finder. It goes through the same confirmation.
+- File search is off until the user turns it on in Settings. It makes macOS ask for access to Desktop, Documents and Downloads, which would otherwise interrupt someone typing the name of an app.
+- Opening a file that is a program is `destructive`, because it runs whatever is in the file.
+
 ### Icons
 
 - `Action` gains `icon`: an SF Symbol, or the icon Finder shows for a file or app. `SolonCore` only names it, and `SolonUI` loads it, so the model stays free of AppKit.
@@ -36,5 +43,5 @@ ADR 0003 says that the panel previews and confirms destructive actions, but not 
 
 ## Consequences
 
-- Existing actions need no changes, because `preview(for:)` and `icon` have defaults.
+- Existing actions need no changes, because the additions have defaults.
 - Code that switches over `ActionResult` must handle the new case.
