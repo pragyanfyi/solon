@@ -1,4 +1,5 @@
 import AppKit
+import SolonActions
 import SwiftUI
 
 /// The Settings window, with one toolbar item per pane as in Apple's apps.
@@ -9,12 +10,31 @@ import SwiftUI
 public final class SettingsWindowController: NSWindowController {
     private let ai: AISettingsModel
 
-    public init(ai: AISettingsModel) {
+    /// - Parameter recording: called with true while the user records a shortcut, when Solon's
+    ///   own shortcuts must not run.
+    public init(
+        general: GeneralSettingsModel, ai: AISettingsModel, commands: CommandLibrary,
+        make: MakeCommandAction, files: FilePreferences, recording: @escaping (Bool) -> Void
+    ) {
         self.ai = ai
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
-        tabs.addTabViewItem(
-            Self.pane("AI", symbol: "sparkles", height: 580) { AISettingsView(model: ai) })
+        tabs.tabViewItems = [
+            Self.pane("General", symbol: "gearshape", height: 200) {
+                GeneralSettingsView(model: general, recording: recording)
+            },
+            Self.pane("AI", symbol: "sparkles", height: 580) { AISettingsView(model: ai) },
+            Self.pane("Commands", symbol: "bolt", height: 420) {
+                CommandsSettingsView(library: commands, make: make, recording: recording)
+            },
+            Self.pane("Files", symbol: "folder", height: 360) {
+                FilesSettingsView(preferences: files)
+            },
+            Self.pane("Permissions", symbol: "hand.raised", height: 260) {
+                PermissionsSettingsView()
+            },
+            Self.pane("About", symbol: "info.circle", height: 300) { AboutSettingsView() },
+        ]
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
