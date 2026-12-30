@@ -4,7 +4,7 @@ import FoundationModels
 ///
 /// Free, private and offline. Best for short tasks: routing, rewrites, summaries,
 /// extraction. Its context window is small, so long inputs belong to a cloud provider.
-public struct AppleIntelligenceProvider: ModelProvider {
+public struct AppleIntelligenceProvider: StructuredModelProvider {
     public init() {}
 
     public var id: String { "apple-intelligence" }
@@ -28,24 +28,81 @@ public struct AppleIntelligenceProvider: ModelProvider {
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        reply { continuation in
+            for try await snapshot in Self.session(for: request).streamResponse(to: request.prompt)
+            {
+                continuation.yield(snapshot.content)
+            }
+        }
+    }
+
+    public func stream(
+        _ request: ModelRequest, shape: ReplyShape
+    ) -> AsyncThrowingStream<String, any Error> {
+        reply { continuation in
+            var names = 0
+            let schema = try GenerationSchema(
+                root: Self.schema(for: shape, names: &names), dependencies: [])
+            // The most likely answer every time: a plan should not depend on chance.
+            let stream = Self.session(for: request).streamResponse(
+                to: request.prompt, schema: schema,
+                options: GenerationOptions(samplingMode: .greedy))
+            for try await snapshot in stream { continuation.yield(snapshot.content.jsonString) }
+        }
+    }
+
+    private static func session(for request: ModelRequest) -> LanguageModelSession {
+        if let instructions = request.instructions {
+            LanguageModelSession(instructions: instructions)
+        } else {
+            LanguageModelSession()
+        }
+    }
+
+    private func reply(
+        _ work:
+            @escaping @Sendable (AsyncThrowingStream<String, any Error>.Continuation)
+            async throws -> Void
+    ) -> AsyncThrowingStream<String, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let session: LanguageModelSession =
-                        if let instructions = request.instructions {
-                            LanguageModelSession(instructions: instructions)
-                        } else {
-                            LanguageModelSession()
-                        }
-                    for try await snapshot in session.streamResponse(to: request.prompt) {
-                        continuation.yield(snapshot.content)
-                    }
+                    try await work(continuation)
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: Self.userFacing(error))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// `names` counts the parts, because the framework wants a different name for each.
+    private static func schema(
+        for shape: ReplyShape, names: inout Int
+    ) -> DynamicGenerationSchema {
+        names += 1
+        let name = "Part\(names)"
+        switch shape {
+        case .text:
+            return DynamicGenerationSchema(type: String.self)
+        case .choice(let options):
+            return DynamicGenerationSchema(name: name, anyOf: options)
+        case .list(let element):
+            return DynamicGenerationSchema(arrayOf: schema(for: element, names: &names))
+        case .either(let shapes):
+            var parts: [DynamicGenerationSchema] = []
+            for shape in shapes { parts.append(schema(for: shape, names: &names)) }
+            return DynamicGenerationSchema(name: name, anyOf: parts)
+        case .object(let fields):
+            var properties: [DynamicGenerationSchema.Property] = []
+            for field in fields {
+                properties.append(
+                    DynamicGenerationSchema.Property(
+                        name: field.name, schema: schema(for: field.shape, names: &names),
+                        isOptional: !field.isRequired))
+            }
+            return DynamicGenerationSchema(name: name, properties: properties)
         }
     }
 
