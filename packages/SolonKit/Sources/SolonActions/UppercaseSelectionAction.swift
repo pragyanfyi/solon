@@ -6,6 +6,7 @@ public struct UppercaseSelectionAction: Action {
     public let title = "Make Selected Text Uppercase"
     public var subtitle: String? { "Text" }
     public var keywords: [String] { ["capitals", "caps"] }
+    public let icon: ActionIcon = .symbol("textformat")
     public var risk: RiskLevel { .reversible }
 
     private let selection: any SelectionReading

@@ -201,18 +201,22 @@ private struct ResultRowView: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack {
+        HStack(spacing: 10) {
+            ActionIconView(icon: row.icon)
             Text(row.title)
                 .font(.body)
+                .lineLimit(1)
             Spacer()
             if let subtitle = row.subtitle {
                 Text(subtitle)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 36)
+        .frame(height: 40)
         .background(
             isSelected ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)

@@ -10,6 +10,7 @@ public struct RewriteSelectionAction: Action {
     public let id: ActionID = "text.rewrite"
     public let title = "Rewrite Selected Text"
     public var subtitle: String? { provider.displayName }
+    public let icon: ActionIcon = .symbol("pencil.line")
     public var risk: RiskLevel { .reversible }
 
     /// Small models follow the instruction far better when it comes after the text, and
