@@ -75,7 +75,7 @@ struct AISettingsView: View {
         case _ where model.isSigningIn: "Finish signing in with your browser."
         case .notLoaded: "Solon could not read the Keychain."
         case .signInAgain: "OpenAI ended this sign-in."
-        case .signedOut: "Use the ChatGPT plan you already have."
+        case .signedOut: "Use your ChatGPT plan"
         case .planNotAllowed: "Signed in, but Solon may not use your plan."
         case .ready(let email): email ?? "Connected"
         }
