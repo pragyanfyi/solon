@@ -21,11 +21,19 @@ public final class PanelModel {
         public fileprivate(set) var isAccepted = false
     }
 
+    /// A destructive action that waits for the user's confirmation.
+    public struct Confirmation {
+        public let preview: ActionPreview
+        fileprivate let action: any Action
+        fileprivate let invocation: ActionInvocation
+    }
+
     public var query: String = "" {
         didSet {
             // Text fields also write back the same value, which must not drop a proposal.
             guard query != oldValue else { return }
             cancelProposal()
+            confirmation = nil
             refresh()
         }
     }
@@ -33,6 +41,8 @@ public final class PanelModel {
     public private(set) var selectedIndex: Int = 0
     /// Shown instead of the results while it is not nil.
     public private(set) var proposal: Proposal?
+    /// Shown instead of the results while it is not nil.
+    public private(set) var confirmation: Confirmation?
     /// A short message shown under the results, such as an error.
     public private(set) var status: String?
     /// Goes with `status`: a page where the user can fix the problem.
@@ -87,6 +97,7 @@ public final class PanelModel {
     /// with them.
     public func dismiss() {
         cancelProposal()
+        confirmation = nil
         session += 1
     }
 
@@ -98,7 +109,7 @@ public final class PanelModel {
     }
 
     public func moveSelection(by offset: Int) {
-        guard proposal == nil, !rows.isEmpty else { return }
+        guard proposal == nil, confirmation == nil, !rows.isEmpty else { return }
         selectedIndex = min(max(selectedIndex + offset, 0), rows.count - 1)
     }
 
@@ -125,17 +136,39 @@ public final class PanelModel {
         onResult(.replaceSelection(proposal.text))
     }
 
-    /// Runs the selected action.
+    /// Runs the selected action, or asks the user first if it is destructive.
     public func runSelected() async {
-        guard rows.indices.contains(selectedIndex),
-            let action = action(for: rows[selectedIndex].id),
-            runningSession != session
+        // Only ⌘⏎ confirms, so holding ⏎ cannot.
+        guard confirmation == nil, rows.indices.contains(selectedIndex),
+            let action = action(for: rows[selectedIndex].id)
         else { return }
+        let invocation = ActionInvocation(query: query, context: context)
+        guard !action.risk.requiresConfirmation else {
+            guard runningSession != session else { return }
+            clearStatus()
+            confirmation = Confirmation(
+                preview: action.preview(for: invocation), action: action, invocation: invocation)
+            return
+        }
+        await run(action, invocation)
+    }
 
+    /// ⌘⏎: runs the action that waits for confirmation, exactly as it was previewed.
+    public func confirm() async {
+        guard let confirmation else { return }
+        self.confirmation = nil
+        await run(confirmation.action, confirmation.invocation)
+    }
+
+    public func cancelConfirmation() {
+        confirmation = nil
+    }
+
+    private func run(_ action: any Action, _ invocation: ActionInvocation) async {
+        guard runningSession != session else { return }
         let started = session
         runningSession = started
         defer { if runningSession == started { runningSession = nil } }
-        let invocation = ActionInvocation(query: query, context: context)
         clearStatus()
 
         do {

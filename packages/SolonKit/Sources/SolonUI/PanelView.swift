@@ -1,3 +1,4 @@
+import SolonCore
 import SwiftUI
 
 /// The command panel: a search field and a list of results.
@@ -18,6 +19,12 @@ public struct PanelView: View {
                     proposal: proposal,
                     accept: { Task { await model.submit() } },
                     cancel: { model.cancelProposal() })
+            } else if let confirmation = model.confirmation {
+                Divider()
+                ConfirmationView(
+                    preview: confirmation.preview,
+                    confirm: { Task { await model.confirm() } },
+                    cancel: { model.cancelConfirmation() })
             } else if !model.rows.isEmpty {
                 Divider()
                 results
@@ -128,6 +135,47 @@ private struct ProposalView: View {
             }
             .font(.callout)
             .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+        }
+    }
+}
+
+/// What a destructive action will do, before it does it.
+private struct ConfirmationView: View {
+    let preview: ActionPreview
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(preview.title).font(.headline)
+                    ForEach(Array(preview.steps.enumerated()), id: \.offset) { index, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            if preview.steps.count > 1 {
+                                Text("\(index + 1)")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(step).textSelection(.enabled)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            .frame(maxHeight: 360)
+            Divider()
+            HStack(spacing: 8) {
+                Text("Press ⌘⏎ to confirm").foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel", role: .cancel, action: cancel)
+                Button(preview.confirmTitle, role: .destructive, action: confirm)
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+            .font(.callout)
             .padding(.horizontal, 16)
             .frame(height: 48)
         }
