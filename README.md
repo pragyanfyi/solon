@@ -4,6 +4,8 @@
 
 Solon is a free, open-source, native macOS app. It is one panel that already knows what you are looking at (selected text, the frontmost app, your Finder selection, the current browser tab) and lets you act on it without switching apps.
 
+![Select a sentence, press ⌥Space, type “make this polite”, and Solon replaces it.](docs/assets/rewrite.gif)
+
 **Status:** early development. There is nothing to install yet. Watch the repo or follow the [roadmap](https://github.com/pragyanfyi/solon/milestones) if you are interested.
 
 ## What it does
