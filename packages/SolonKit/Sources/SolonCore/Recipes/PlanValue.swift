@@ -135,4 +135,4 @@ func shortened(_ text: String) -> String {
     return line.count > 60 ? line.prefix(60) + "…" : line
 }
 
-func quoted(_ text: String) -> String { "“\(shortened(text))”" }
+package func quoted(_ text: String) -> String { "“\(shortened(text))”" }

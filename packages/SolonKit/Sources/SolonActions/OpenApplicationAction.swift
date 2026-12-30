@@ -18,9 +18,13 @@ public struct OpenApplicationAction: Action {
     public var icon: ActionIcon { .file(url) }
 
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {
+        try await open()
+        return .dismiss
+    }
+
+    func open() async throws {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-        return .dismiss
     }
 }
