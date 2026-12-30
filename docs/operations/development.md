@@ -45,8 +45,8 @@ Find your team ID in Xcode under Settings → Accounts, or in your certificate's
 | `SolonCore` | `Action`, `ActionRegistry`, `FuzzyMatcher`, `ContextSnapshot`. Foundation only. |
 | `SolonContext` | Context providers: frontmost app and selected text; next Finder, browser. `SelectionEditor` replaces the selection. |
 | `SolonProviders` | `ModelProvider` and its connections: Apple Intelligence, ChatGPT, Claude Code, Codex and API keys. `AIPreferences` holds which one the user chose. |
-| `SolonActions` | Built-in actions: opening apps, changing the selected text. |
-| `SolonUI` | `PanelModel`, `PanelView` and the Settings window. |
+| `SolonActions` | Built-in actions: opening apps and files, moving windows, changing the selected text, asking. Also the capabilities that saved commands are made of, and the planner that turns a description into steps. |
+| `SolonUI` | `PanelModel`, `PanelView`, the Settings window and `CommandLibrary`, which keeps saved commands. |
 
 ## Checks
 
