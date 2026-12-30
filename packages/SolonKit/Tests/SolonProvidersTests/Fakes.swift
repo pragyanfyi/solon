@@ -5,14 +5,18 @@ import Synchronization
 @testable import SolonProviders
 
 final class MemoryStore: SecretStore {
-    private let items = Mutex<[String: Data]>([:])
+    private let saved = Mutex<[String: Data]>([:])
+    var items: [String: Data] {
+        get { saved.withLock { $0 } }
+        set { saved.withLock { $0 = newValue } }
+    }
     let isLocked = Mutex(false)
-    func read(_ name: String) -> Data? { items.withLock { $0[name] } }
+    func read(_ name: String) -> Data? { saved.withLock { $0[name] } }
     func write(_ data: Data, for name: String) throws {
         if isLocked.withLock({ $0 }) { throw KeychainStore.Failure(status: -25308) }
-        items.withLock { $0[name] = data }
+        saved.withLock { $0[name] = data }
     }
-    func delete(_ name: String) { items.withLock { $0[name] = nil } }
+    func delete(_ name: String) { saved.withLock { $0[name] = nil } }
 }
 
 /// Answers requests from a closure and remembers them. Never uses the network.

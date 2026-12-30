@@ -46,7 +46,7 @@ struct OpenAIResponsesClientTests {
         (#"{"type":"response.refusal.delta","delta":"No"}"#, .declined),
         (
             #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#,
-            .usageLimit(service: "OpenAI")
+            .usageLimit(service: "OpenAI API")
         ),
         (#"{"type":"error","code":"context_length_exceeded"}"#, .inputTooLong),
     ])
@@ -55,8 +55,8 @@ struct OpenAIResponsesClientTests {
     }
 
     @Test(arguments: [
-        (401, "", ModelError.signInNeeded(service: "OpenAI")),
-        (429, #"{"error":{"code":"insufficient_quota"}}"#, .usageLimit(service: "OpenAI")),
+        (401, "", ModelError.signInNeeded(service: "OpenAI API")),
+        (429, #"{"error":{"code":"insufficient_quota"}}"#, .usageLimit(service: "OpenAI API")),
         (429, #"{"error":{"code":"rate_limit_exceeded"}}"#, .busy),
         (503, #"{"detail":"secret internals"}"#, .busy),
     ])

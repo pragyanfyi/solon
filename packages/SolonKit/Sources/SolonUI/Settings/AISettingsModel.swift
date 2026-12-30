@@ -26,6 +26,7 @@ public final class AISettingsModel {
     /// Tools found on this Mac, such as Claude Code. Missing while Solon is still asking.
     public private(set) var tools: [AIConnection: InstalledToolStatus] = [:]
     private var enabledTools: Set<AIConnection> = []
+    private var keyStatus: [AIConnection: APIKey.Status] = [:]
     private var availability: [AIConnection: ModelAvailability] = [:]
 
     public var connection: AIConnection {
@@ -66,9 +67,11 @@ public final class AISettingsModel {
     public func refresh() {
         update()
         checkTools()
-        guard account.status == .notLoaded else { return loadModels() }
+        let keys = keyProviders.values.map(\.key).filter { $0.status == .notLoaded }
+        guard account.status == .notLoaded || !keys.isEmpty else { return loadModels() }
         Task {
             do { try await account.load() } catch { chatGPTMessage = error.localizedDescription }
+            for key in keys { try? await key.load() }
             update()
             loadModels()
         }
@@ -77,6 +80,7 @@ public final class AISettingsModel {
     private func update() {
         chatGPT = account.status
         availability = providers.mapValues(\.availability)
+        keyStatus = keyProviders.mapValues(\.key.status)
         enabledTools = Set(providers.keys.filter(preferences.isEnabled))
     }
 
@@ -170,6 +174,45 @@ public final class AISettingsModel {
         Task {
             // Without a list, Automatic still works.
             if let list = try? await listing.models() { models[connection] = list }
+        }
+    }
+
+    // MARK: API keys
+
+    private var keyProviders: [AIConnection: any APIKeyProvider] {
+        providers.compactMapValues { $0 as? any APIKeyProvider }
+    }
+
+    public func hasKey(for connection: AIConnection) -> Bool {
+        keyStatus[connection] == .saved
+    }
+
+    /// Checks the key with the service, then saves it. Returns why that failed, if it did.
+    public func addKey(_ text: String, for connection: AIConnection) async -> String? {
+        guard let provider = keyProviders[connection] else { return nil }
+        do {
+            try await provider.connect(text)
+        } catch {
+            return error.localizedDescription
+        }
+        tests[connection] = nil
+        update()
+        // The user just connected it, so new requests use it.
+        self.connection = connection
+        return nil
+    }
+
+    public func removeKey(for connection: AIConnection) {
+        guard let provider = keyProviders[connection] else { return }
+        Task {
+            do {
+                try await provider.key.remove()
+                tests[connection] = nil
+                models[connection] = nil
+            } catch {
+                tests[connection] = .failed(error.localizedDescription)
+            }
+            update()
         }
     }
 

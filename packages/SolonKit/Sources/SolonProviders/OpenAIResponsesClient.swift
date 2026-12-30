@@ -13,7 +13,7 @@ struct OpenAIResponsesClient {
         var service: String {
             switch self {
             case .chatGPT: "ChatGPT"
-            case .apiKey: "OpenAI"
+            case .apiKey: "OpenAI API"
             }
         }
     }
