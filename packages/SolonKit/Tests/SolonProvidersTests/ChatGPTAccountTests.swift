@@ -95,7 +95,7 @@ struct ChatGPTAccountTests {
 
         // After a restart.
         let (again, _) = world.account()
-        #expect(again.status == .signedOut)
+        #expect(again.status == .notLoaded)
         try await again.load()
         #expect(again.status == .ready(email: "a@example.com"))
     }
@@ -208,6 +208,45 @@ struct ChatGPTAccountTests {
             try await account.accessToken()
         }
         #expect(account.status == .signedOut)
+    }
+
+    @Test func tokensSurviveAKeychainThatCannotBeWritten() async throws {
+        let (account, _) = world.account()
+        try await account.signIn { await world.approve($0) }
+        world.state.withLock { $0.now += 7200 }
+        world.store.isLocked.withLock { $0 = true }
+        #expect(try await account.accessToken() == "a1")
+        world.store.isLocked.withLock { $0 = false }
+        #expect(try await account.accessToken() == "a1")
+
+        let (again, _) = world.account()
+        #expect(try await again.accessToken() == "a1")
+    }
+
+    @Test func aRefusedNewTokenAsksForSignIn() async throws {
+        let (account, _) = world.account()
+        try await account.signIn { await world.approve($0) }
+        await account.requireSignIn()
+        #expect(account.status == .signInAgain(email: "a@example.com"))
+        await #expect(throws: ModelError.signInNeeded(service: "ChatGPT")) {
+            try await account.accessToken()
+        }
+        try await account.signIn { await world.approve($0) }
+        #expect(try await account.accessToken() == "a0")
+    }
+
+    @Test func anotherAccountRegistersAgainAndEndsTheOldSession() async throws {
+        let (account, http) = world.account()
+        try await account.signIn { await world.approve($0) }
+        world.state.withLock { $0.subject = "someone else" }
+        try await account.signIn(useAnotherAccount: true) {
+            await world.approve($0) { $0.merging(["client_id": "oaiapp_2"]) { $1 } }
+        }
+        #expect(
+            world.state.withLock { $0.authorizations[1]["client_id"] } == "dynamic_agent_client")
+        #expect(account.clientID == "oaiapp_2")
+        #expect(http.requests.last?.form["client_id"] == "oaiapp_1")
+        #expect(http.requests.last?.form["token"] == "r0")
     }
 
     @Test func signOutSaysWhenOpenAIDidNotConfirm() async throws {

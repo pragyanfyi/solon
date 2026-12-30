@@ -42,6 +42,7 @@ struct OpenAIResponsesClientTests {
     @Test(arguments: [
         (#"{"type":"response.output_text.delta","delta":"Hel"}"#, ModelError.interrupted),
         (#"{"type":"response.incomplete"}"#, .interrupted),
+        (#"{"type":"response.output_text.del"#, .interrupted),
         (#"{"type":"response.refusal.delta","delta":"No"}"#, .declined),
         (
             #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#,

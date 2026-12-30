@@ -5,7 +5,8 @@ public final class ChatGPTProvider: ModelProvider, ModelListing {
     public let account: ChatGPTAccount
     private let client: OpenAIResponsesClient
     private let chosenModel: @Sendable () -> String?
-    private let firstModel = Mutex<String?>(nil)
+    /// What Automatic means, and the account it was asked for.
+    private let firstModel = Mutex<(model: String, account: String?)?>(nil)
 
     /// - Parameter chosenModel: the model the user picked, or nil for the account's first one.
     public convenience init(
@@ -28,8 +29,10 @@ public final class ChatGPTProvider: ModelProvider, ModelListing {
 
     public var availability: ModelAvailability {
         switch account.status {
-        case .ready: .available
+        // The first request loads it, and explains if the Keychain cannot be read.
+        case .ready, .notLoaded: .available
         case .signedOut: .unavailable(reason: "Connect ChatGPT in Settings → AI.")
+        case .signInAgain: .unavailable(reason: "Sign in to ChatGPT again in Settings → AI.")
         case .planNotAllowed:
             .unavailable(reason: "Allow Solon to use your ChatGPT plan in Settings → AI.")
         }
@@ -38,7 +41,8 @@ public final class ChatGPTProvider: ModelProvider, ModelListing {
     public func models() async throws -> [ModelOption] {
         let models = try await client.models()
         // OpenAI sorts the list, so its first model is what "Automatic" means.
-        firstModel.withLock { $0 = models.first?.id }
+        let account = account.clientID
+        firstModel.withLock { $0 = models.first.map { ($0.id, account) } }
         return models
     }
 
@@ -46,8 +50,19 @@ public final class ChatGPTProvider: ModelProvider, ModelListing {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    for try await text in client.stream(request, model: try await model()) {
-                        continuation.yield(text)
+                    let model = try await model()
+                    do {
+                        for try await text in client.stream(request, model: model) {
+                            continuation.yield(text)
+                        }
+                    } catch ModelError.modelUnavailable where chosenModel() == nil {
+                        // OpenAI retired it since Solon asked. Nothing was written yet.
+                        firstModel.withLock { $0 = nil }
+                        let newer = try await self.model()
+                        guard newer != model else { throw ModelError.modelUnavailable }
+                        for try await text in client.stream(request, model: newer) {
+                            continuation.yield(text)
+                        }
                     }
                     continuation.finish()
                 } catch {
@@ -59,7 +74,10 @@ public final class ChatGPTProvider: ModelProvider, ModelListing {
     }
 
     private func model() async throws -> String {
-        if let model = chosenModel() ?? firstModel.withLock({ $0 }) { return model }
+        if let model = chosenModel() { return model }
+        if let first = firstModel.withLock({ $0 }), first.account == account.clientID {
+            return first.model
+        }
         guard let model = try await models().first?.id else {
             throw ModelError.failed(reason: "Your ChatGPT account has no models Solon can use.")
         }

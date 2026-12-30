@@ -6,8 +6,12 @@ import Synchronization
 
 final class MemoryStore: SecretStore {
     private let items = Mutex<[String: Data]>([:])
+    let isLocked = Mutex(false)
     func read(_ name: String) -> Data? { items.withLock { $0[name] } }
-    func write(_ data: Data, for name: String) { items.withLock { $0[name] = data } }
+    func write(_ data: Data, for name: String) throws {
+        if isLocked.withLock({ $0 }) { throw KeychainStore.Failure(status: -25308) }
+        items.withLock { $0[name] = data }
+    }
     func delete(_ name: String) { items.withLock { $0[name] = nil } }
 }
 

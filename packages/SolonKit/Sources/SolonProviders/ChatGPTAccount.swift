@@ -10,9 +10,13 @@ import Synchronization
 /// and `docs/adr/0008-connecting-ai-accounts.md`.
 public actor ChatGPTAccount {
     public enum Status: Sendable, Equatable {
+        /// The Keychain has not been read yet, or could not be.
+        case notLoaded
         case signedOut
         /// Signed in, but the user did not allow Solon to use their plan.
         case planNotAllowed(email: String?)
+        /// OpenAI no longer accepts this sign-in.
+        case signInAgain(email: String?)
         case ready(email: String?)
     }
 
@@ -57,7 +61,10 @@ public actor ChatGPTAccount {
     /// A client ID whose sign-in did not finish. The next attempt must reuse it.
     private var unfinishedClientID: String?
     private var refreshing: Task<Tokens, any Error>?
-    private nonisolated let currentStatus = Mutex<Status>(.signedOut)
+    /// The Keychain could not be written, so the saved tokens are out of date.
+    private var hasUnsavedTokens = false
+    private var isSignInRefused = false
+    private nonisolated let current = Mutex<(status: Status, clientID: String?)>((.notLoaded, nil))
 
     public init(store: any SecretStore = KeychainStore()) {
         self.init(store: store, http: URLSessionHTTPClient(), now: { .now })
@@ -70,9 +77,14 @@ public actor ChatGPTAccount {
     }
 
     /// The last known status. Never waits, so the panel can ask while the user types.
-    public nonisolated var status: Status { currentStatus.withLock { $0 } }
+    public nonisolated var status: Status { current.withLock { $0.status } }
 
-    /// Reads the saved account. Call once at launch.
+    /// Identifies the account Solon last signed in to, also while signed out.
+    nonisolated var clientID: String? { current.withLock { $0.clientID } }
+
+    public nonisolated var hasRegistration: Bool { clientID != nil }
+
+    /// Reads the saved account, unless that was already done.
     public func load() throws {
         _ = try loadedRecord()
     }
@@ -99,7 +111,7 @@ public actor ChatGPTAccount {
                 attempt, hostID: record.hostID, clientID: knownClientID, registration: registration,
                 idTokenHint: registration == nil ? nil : record.tokens?.id,
                 askAgain: registration != nil
-                    && status == .planNotAllowed(email: registration?.email)
+                    && !(record.tokens?.scopes.contains(Self.planScope) ?? true)
             ))
 
         let callback = try await Self.withTimeout(.seconds(600)) {
@@ -117,6 +129,8 @@ public actor ChatGPTAccount {
                     reason: "That is a different ChatGPT account. Choose Use Another Account.")
             }
             try Task.checkCancellation()
+            let replaced = record.registration?.clientID == clientID ? nil : record
+            isSignInRefused = false
             record.registration = Registration(
                 clientID: clientID, subject: claims.subject, email: claims.email)
             record.tokens = tokens
@@ -124,6 +138,10 @@ public actor ChatGPTAccount {
             unfinishedClientID = nil
             callback.respond(
                 title: "You’re signed in", message: "You can close this tab and return to Solon.")
+            if let old = replaced?.tokens?.refresh, let clientID = replaced?.registration?.clientID
+            {
+                _ = await revoke(old, clientID: clientID)
+            }
         } catch {
             callback.respond(
                 title: "Sign-in did not finish", message: "Return to Solon to try again.")
@@ -134,16 +152,15 @@ public actor ChatGPTAccount {
     /// Forgets the tokens. Returns false if OpenAI could not confirm that it ended the session.
     @discardableResult
     public func signOut() async throws -> Bool {
-        // A refresh in progress would otherwise leave a new token behind.
-        _ = try? await refreshing?.value
         var record = try loadedRecord()
-        var confirmed = true
-        if let token = record.tokens?.refresh, let clientID = record.registration?.clientID {
-            confirmed = await revoke(token, clientID: clientID)
-        }
+        let token = record.tokens?.refresh
+        // First, so that nothing uses the account while OpenAI is asked to end the session.
         record.tokens = nil
+        isSignInRefused = false
+        keep(record)
         try save(record)
-        return confirmed
+        guard let token, let clientID = record.registration?.clientID else { return true }
+        return await revoke(token, clientID: clientID)
     }
 
     // MARK: Using the account
@@ -159,6 +176,8 @@ public actor ChatGPTAccount {
             throw ModelError.failed(
                 reason: "Solon may not use your ChatGPT plan yet. Allow it in Settings → AI.")
         }
+        guard !isSignInRefused else { throw ModelError.signInNeeded(service: "ChatGPT") }
+        if hasUnsavedTokens, let record { try? save(record) }
         let isFresh = tokens.expiresAt.timeIntervalSince(now()) > 120
         if isFresh, tokens.access != rejected { return tokens.access }
         do {
@@ -170,6 +189,12 @@ public actor ChatGPTAccount {
             // A network problem while the old token still has a moment left.
             return tokens.access
         }
+    }
+
+    /// The API refuses even a new token. The tokens stay, because this may be temporary.
+    func requireSignIn() {
+        isSignInRefused = true
+        if let record { keep(record) }
     }
 
     /// One refresh at a time: each refresh token works once.
@@ -195,7 +220,12 @@ public actor ChatGPTAccount {
                     "resource": Self.resource,
                 ]))
         guard var latest = self.record, latest.tokens == old else {
-            // The user signed in again meanwhile.
+            // The user signed out or in again meanwhile, so nobody will use the new token.
+            if let reply = try? JSONDecoder().decode(TokenReply.self, from: data),
+                let unused = reply.refresh_token
+            {
+                _ = await revoke(unused, clientID: clientID)
+            }
             if let tokens = self.record?.tokens { return tokens }
             throw ModelError.signInNeeded(service: "ChatGPT")
         }
@@ -208,7 +238,11 @@ public actor ChatGPTAccount {
                 scopes: reply.scope.map(Self.split) ?? old.scopes,
                 expiresAt: now().addingTimeInterval(reply.expires_in))
             latest.tokens = tokens
-            try save(latest)
+            // The old refresh token is used up, so the new one must be kept even if the Keychain
+            // cannot be written right now.
+            keep(latest)
+            hasUnsavedTokens = true
+            try? save(latest)
             return tokens
         }
         if Self.unusableTokenCodes.contains(Self.errorCode(data) ?? "") {
@@ -388,6 +422,7 @@ public actor ChatGPTAccount {
 
     private func save(_ record: Record) throws {
         try store.write(try JSONEncoder().encode(record), for: Self.secretName)
+        hasUnsavedTokens = false
         keep(record)
     }
 
@@ -397,9 +432,10 @@ public actor ChatGPTAccount {
         let status: Status =
             switch record.tokens {
             case nil: .signedOut
+            case _? where isSignInRefused: .signInAgain(email: email)
             case let tokens? where tokens.scopes.contains(Self.planScope): .ready(email: email)
             case _?: .planNotAllowed(email: email)
             }
-        currentStatus.withLock { $0 = status }
+        current.withLock { $0 = (status, record.registration?.clientID) }
     }
 }

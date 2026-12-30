@@ -13,6 +13,8 @@ public enum ModelError: LocalizedError, Equatable {
     case signInNeeded(service: String)
     /// The user's plan or credit is used up. Solon never switches to another service by itself.
     case usageLimit(service: String)
+    /// The account cannot use the model that was asked for.
+    case modelUnavailable
     case offline
     /// The answer stopped before the model finished it.
     case interrupted
@@ -30,6 +32,8 @@ public enum ModelError: LocalizedError, Equatable {
         case .signInNeeded(let service): "Connect \(service) again in Settings → AI."
         case .usageLimit(let service):
             "You reached a usage limit for \(service). Check your usage, or choose another model in Settings → AI."
+        case .modelUnavailable:
+            "Your account cannot use this model. Choose another in Settings → AI."
         case .offline: "Solon could not connect. Check your internet connection."
         case .interrupted: "The answer was cut off. Try again."
         }

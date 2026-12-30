@@ -1,4 +1,5 @@
 import SolonCore
+import SolonProviders
 import SwiftUI
 import Testing
 
@@ -216,4 +217,21 @@ struct LateResultTests {
         #expect(calls == 0)
         #expect(outdated == 0)
     }
+}
+
+private struct LimitedAction: Action {
+    let id: ActionID = "test.limit"
+    let title = "Ask"
+    func perform(_ invocation: ActionInvocation) async throws -> ActionResult {
+        throw ModelError.usageLimit(service: "ChatGPT")
+    }
+}
+
+@MainActor
+@Test func aUsageLimitLinksToWhereItCanBeChanged() async {
+    let model = PanelModel(registry: ActionRegistry([LimitedAction()]))
+    await model.runSelected()
+    #expect(model.statusLink?.url == ChatGPTAccount.usageURL)
+    model.report("Something else")
+    #expect(model.statusLink == nil)
 }

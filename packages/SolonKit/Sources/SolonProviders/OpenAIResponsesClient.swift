@@ -115,6 +115,8 @@ struct OpenAIResponsesClient {
             var request = URLRequest(url: URL(known: "\(Self.base)/responses"))
             request.httpMethod = "POST"
             request.httpBody = body
+            // A model can think for minutes before it writes anything.
+            request.timeoutInterval = 600
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -129,10 +131,14 @@ struct OpenAIResponsesClient {
         var text = ""
         for try await line in lines {
             // Each event is one line of JSON that repeats its own type.
-            guard line.hasPrefix("data:"),
+            guard line.hasPrefix("data:") else { continue }
+            guard
                 let event = try? JSONDecoder().decode(
                     Event.self, from: Data(line.dropFirst(5).utf8))
-            else { continue }
+            else {
+                // Skipping it could leave words out of the answer without anyone noticing.
+                throw ModelError.interrupted
+            }
             switch event.type {
             case "response.output_text.delta":
                 text += event.delta ?? ""
@@ -176,7 +182,10 @@ struct OpenAIResponsesClient {
             let token = try await account.accessToken()
             let result = try await send(token)
             guard result.1.statusCode == 401 else { return result }
-            return try await send(try await account.accessToken(replacing: token))
+            let retried = try await send(try await account.accessToken(replacing: token))
+            // Even a new token is refused, so only signing in again can help.
+            if retried.1.statusCode == 401 { await account.requireSignIn() }
+            return retried
         }
     }
 
@@ -196,8 +205,7 @@ struct OpenAIResponsesClient {
         case "subscription_sharing_user_not_eligible":
             return .failed(reason: "This ChatGPT account cannot be used in other apps.")
         case "subscription_sharing_unsupported_capability", "model_not_found":
-            return .failed(
-                reason: "Your account cannot use this model. Choose another in Settings.")
+            return .modelUnavailable
         case "context_length_exceeded": return .inputTooLong
         case "content_policy_violation": return .declined
         case "rate_limit_exceeded", "server_error": return .busy

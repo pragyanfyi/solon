@@ -122,7 +122,7 @@ final class FloatingPanel: NSPanel {
 
     /// The panel does not activate Solon, so the main menu does not get its shortcuts.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
             event.charactersIgnoringModifiers == ","
         {
             onSettings()

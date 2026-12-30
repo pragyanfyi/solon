@@ -15,6 +15,8 @@ public final class AISettingsModel {
 
     public private(set) var chatGPT: ChatGPTAccount.Status
     public private(set) var isSigningIn = false
+    /// Solon knows an account, so the user may want another one.
+    public var canUseAnotherAccount: Bool { account.hasRegistration }
     /// About the ChatGPT connection, such as why signing in failed.
     public private(set) var chatGPTMessage: String?
     /// Shown once, after the first sign-in, as OpenAI's guidelines ask.
@@ -59,9 +61,18 @@ public final class AISettingsModel {
 
     /// Updates everything that can change outside Settings. Call when it opens.
     public func refresh() {
+        update()
+        guard account.status == .notLoaded else { return loadModels() }
+        Task {
+            do { try await account.load() } catch { chatGPTMessage = error.localizedDescription }
+            update()
+            loadModels()
+        }
+    }
+
+    private func update() {
         chatGPT = account.status
         availability = providers.mapValues(\.availability)
-        loadModels()
     }
 
     // MARK: Connections
@@ -160,6 +171,7 @@ public final class AISettingsModel {
 
     public func signOut() {
         chatGPTMessage = nil
+        chatGPT = .signedOut
         Task {
             do {
                 if try await !account.signOut() {

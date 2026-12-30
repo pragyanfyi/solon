@@ -70,6 +70,8 @@ struct AISettingsView: View {
     private var chatGPTDetail: String {
         switch model.chatGPT {
         case _ where model.isSigningIn: "Finish signing in with your browser."
+        case .notLoaded: "Solon could not read the Keychain."
+        case .signInAgain: "OpenAI ended this sign-in."
         case .signedOut: "Use the ChatGPT plan you already have."
         case .planNotAllowed: "Signed in, but Solon may not use your plan."
         case .ready(let email): email ?? "Connected"
@@ -82,8 +84,11 @@ struct AISettingsView: View {
             Button("Cancel") { model.cancelSignIn() }
         } else {
             switch model.chatGPT {
-            case .signedOut:
+            case .notLoaded:
+                Button("Try Again") { model.refresh() }
+            case .signedOut, .signInAgain:
                 ContinueWithChatGPTButton { model.signIn() }
+                if model.canUseAnotherAccount { chatGPTMenu }
             case .planNotAllowed:
                 Button("Allow…") { model.signIn() }
                 chatGPTMenu
@@ -98,7 +103,8 @@ struct AISettingsView: View {
         Menu {
             Link("Manage Usage", destination: ChatGPTAccount.usageURL)
             Divider()
-            Button("Sign Out") { model.signOut() }
+            Button("Use Another Account…") { model.signIn(useAnotherAccount: true) }
+            if model.chatGPT != .signedOut { Button("Sign Out") { model.signOut() } }
         } label: {
             Image(systemName: "ellipsis")
         }
