@@ -287,7 +287,7 @@ struct ClaudeCodeProviderTests {
     }
 
     @Test func looksInInstallLocationsBeforeThePath() {
-        let paths = ClaudeCodeProvider.installDirectories(
+        let paths = InstalledTool.directories(
             environment: ["PATH": "/custom/bin:relative"]
         ).map(\.path)
         #expect(paths.first?.hasSuffix("/.local/bin") == true)
@@ -304,12 +304,12 @@ struct ClaudeCodeProviderTests {
             try FileManager.default.createDirectory(
                 at: root.appending(path: version), withIntermediateDirectories: true)
         }
-        let versions = ClaudeCodeProvider.nodeVersions(in: root)
+        let versions = InstalledTool.nodeVersions(in: root)
         #expect(
             versions.map { $0.pathComponents.suffix(2) } == [
                 ["v22.3.0", "bin"], ["v9.1.0", "bin"],
             ])
-        #expect(ClaudeCodeProvider.nodeVersions(in: root.appending(path: "none")).isEmpty)
+        #expect(InstalledTool.nodeVersions(in: root.appending(path: "none")).isEmpty)
     }
 
     // MARK: Status

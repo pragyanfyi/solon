@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-31
 - Extends: ADR 0004 (model provider tiers). All of its rules stay in force.
-- Implementation: ChatGPT sign-in, Claude Code and API keys are built. Codex is planned.
+- Implementation: all connections are built. Codex has only been tested with a stand-in process, not with the real CLI.
 
 ## Context
 
@@ -43,6 +43,16 @@ All of them are `ModelProvider`s, without new packages.
 - It appears in Settings only if it is installed, and is used only after the user presses "Use Claude Code".
 - The CLI runs without tools, MCP servers, the user's settings or `CLAUDE.md`, in an empty folder. Solon stops if the CLI reports that any tool is available. Prompts go through standard input, because other processes can read a command line.
 - **Open question.** Anthropic says developers may not "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users". It also says this does not prevent "an end user from signing in to the unmodified Claude Code binary with their own Claude subscription" ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), read 2026-12-31). It is not clear to us which applies when Solon starts the user's own CLI. **We must ask Anthropic before a public release that includes this connection.**
+
+### Codex
+
+- It works like Claude Code in Settings: shown only if installed, used only after the user presses "Use Codex", and its credentials are never read. Solon asks the [app server](https://learn.chatgpt.com/docs/app-server) (read 2026-12-31) whether an account is signed in and ignores the account's details.
+- Each answer starts `codex app-server` in an empty folder and stops it afterwards. The conversation is `ephemeral`, so it does not appear in the user's Codex history.
+- Solon turns off the shell, web search, apps, hooks, agents, skills and project instructions, and the user's `notify` program, with [documented settings](https://learn.chatgpt.com/docs/config-file/config-reference) (read 2026-12-31), for that run only. The sandbox is read-only and commands need approval, which Solon never gives.
+- MCP servers from the user's own Codex settings are turned off by name. Solon reads only their names. Before it sends the question it asks Codex which MCP tools are left, and does not ask the question if there are any.
+- Codex does not list its built-in tools, so for those Solon relies on the settings above. As a last resort it stops Codex as soon as any tool starts or asks for permission.
+- Codex may still load the user's global `AGENTS.md`. Solon tells the model to ignore it.
+- **Open question.** All of this follows the documentation. It must be checked against the real CLI, with an MCP server configured, before a release says that Codex works.
 
 ### API keys
 

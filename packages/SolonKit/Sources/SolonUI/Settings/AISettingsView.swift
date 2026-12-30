@@ -133,6 +133,13 @@ struct AISettingsView: View {
                     detail: "Uses your Claude Code sign-in and its limits",
                     signIn: "Not signed in. Run “claude auth login” in Terminal.")
             }
+            if model.isInstalled(.codex) {
+                toolRow(
+                    .codex, symbol: "chevron.left.forwardslash.chevron.right",
+                    detail: model.isEnabled(.codex)
+                        ? "Uses your Codex sign-in and its limits" : "Found on this Mac",
+                    signIn: "Not signed in. Run “codex login” in Terminal.")
+            }
         }
     }
 }

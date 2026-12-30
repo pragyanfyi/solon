@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.model(for: .chatGPT)
         },
         .claudeCode: ClaudeCodeProvider { [preferences] in preferences.model(for: .claudeCode) },
+        .codex: CodexProvider { [preferences] in preferences.model(for: .codex) },
         .openAIKey: OpenAIKeyProvider { [preferences] in preferences.model(for: .openAIKey) },
         .claudeKey: ClaudeAPIProvider { [preferences] in preferences.model(for: .claudeKey) },
     ]
