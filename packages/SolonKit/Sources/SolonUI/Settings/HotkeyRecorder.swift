@@ -12,6 +12,8 @@ struct HotkeyRecorder: View {
     let recording: (Bool) -> Void
     let change: (HotkeyCombination?) -> Void
 
+    private static var stopActive: (() -> Void)?
+
     @State private var monitor: Any?
     @State private var isRefused = false
 
@@ -42,6 +44,9 @@ struct HotkeyRecorder: View {
 
     private func toggle() {
         guard monitor == nil else { return stop() }
+        // Two recorders would take turns getting the keys.
+        Self.stopActive?()
+        Self.stopActive = stop
         isRefused = false
         recording(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -71,6 +76,7 @@ struct HotkeyRecorder: View {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
+        Self.stopActive = nil
         recording(false)
     }
 }

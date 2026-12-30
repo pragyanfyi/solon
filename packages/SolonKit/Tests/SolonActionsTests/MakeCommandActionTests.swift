@@ -52,6 +52,9 @@ struct MakeCommandActionTests {
         ("Create a shortcut to open Notes", true),
         ("make this shorter and more friendly", false),
         ("make a command", false),
+        ("make this command shorter", false),
+        ("make this recipe vegetarian", false),
+        ("create shortcut to open Notes", true),
         ("what does this command do in make", false),
     ])
     func onlyDescriptionsOfCommandsCount(_ query: String, _ expected: Bool) {

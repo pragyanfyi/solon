@@ -34,9 +34,15 @@ public struct MakeCommandAction: Action {
     /// "make this shorter".
     public static func isDescription(_ query: String) -> Bool {
         let words = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        guard let first = words.first, words.count > 3 else { return false }
-        return ["make", "create", "add", "new"].contains(first)
-            && !Set(words).isDisjoint(with: ["command", "recipe", "workflow", "shortcut"])
+        guard words.count > 3, ["make", "create", "add", "new"].contains(words[0]) else {
+            return false
+        }
+        let kinds: Set = ["command", "recipe", "workflow", "shortcut"]
+        // "make a … command", or "create command that …", but not "make this command shorter".
+        if words[0] == "new" || ["a", "an", "another", "new"].contains(words[1]) {
+            return !kinds.isDisjoint(with: words.dropFirst())
+        }
+        return kinds.contains(words[1]) && ["that", "to", "which", "for"].contains(words[2])
     }
 
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {

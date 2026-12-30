@@ -121,17 +121,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.registry = ActionRegistry(commands.actions + builtIn)
         // Frees the old shortcuts first, or the same ones could not be registered again.
         commandHotKeys = []
-        var refused: Set<HotkeyCombination> = []
+        var refused: Set<StoredRecipe.ID> = []
         for command in commands.commands {
             guard let hotkey = command.hotkey, let action = commands.action(for: command.id)
             else { continue }
             if let key = HotKey(hotkey, action: { [weak self] in self?.run(action) }) {
                 commandHotKeys.append(key)
             } else {
-                refused.insert(hotkey)
+                refused.insert(command.id)
             }
         }
-        commands.refusedHotkeys = refused
+        commands.withoutHotkey = refused
     }
 
     private func run(_ action: any Action) {

@@ -77,9 +77,7 @@ struct CommandsSettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let hotkey = command.hotkey, library.refusedHotkeys.contains(hotkey) {
-                    ProblemLabel("\(hotkey.symbols) is not available. Another app may use it.")
-                }
+                if let problem = library.hotkeyProblem(of: command) { ProblemLabel(problem) }
             }
             Spacer(minLength: 12)
             HotkeyRecorder(

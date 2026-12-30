@@ -32,8 +32,8 @@ public final class GeneralSettingsModel {
 
     /// Registers the saved shortcut.
     public func start() {
-        guard let hotkey, !register(hotkey) else { return }
-        problem = Self.taken(hotkey)
+        guard let hotkey else { return }
+        problem = register(hotkey) ? nil : Self.taken(hotkey)
     }
 
     public func setHotkey(_ new: HotkeyCombination?) {
