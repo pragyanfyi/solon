@@ -32,3 +32,21 @@ public struct ModelRequest: Sendable, Equatable {
         self.prompt = prompt
     }
 }
+
+/// One model a provider offers.
+public struct ModelOption: Sendable, Equatable, Identifiable {
+    /// What the service calls it, such as "gpt-6.2-sol".
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// A provider that lets the user pick one of several models.
+public protocol ModelListing: Sendable {
+    /// The models the user can choose, best first.
+    func models() async throws -> [ModelOption]
+}

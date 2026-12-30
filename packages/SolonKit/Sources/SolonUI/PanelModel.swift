@@ -1,5 +1,7 @@
+import Foundation
 import Observation
 import SolonCore
+import SolonProviders
 
 /// State for the command panel: the query, the matching results and the selection.
 @MainActor
@@ -33,6 +35,8 @@ public final class PanelModel {
     public private(set) var proposal: Proposal?
     /// A short message shown under the results, such as an error.
     public private(set) var status: String?
+    /// Goes with `status`: a page where the user can fix the problem.
+    public private(set) var statusLink: (title: String, url: URL)?
     /// Changes every time the panel is shown, so the view can re-focus the search field.
     public private(set) var focusRequest = 0
 
@@ -73,7 +77,7 @@ public final class PanelModel {
     public func prepareForShow(context: ContextSnapshot) {
         self.context = context
         dismiss()
-        status = nil
+        clearStatus()
         query = ""
         focusRequest += 1
         refresh()
@@ -89,6 +93,7 @@ public final class PanelModel {
     /// Shows a short message under the results. An accepted proposal can be tried again.
     public func report(_ message: String) {
         status = message
+        statusLink = nil
         proposal?.isAccepted = false
     }
 
@@ -116,7 +121,7 @@ public final class PanelModel {
         guard let proposal else { return await runSelected() }
         guard proposal.isFinished, !proposal.isAccepted else { return }
         self.proposal?.isAccepted = true
-        status = nil
+        clearStatus()
         onResult(.replaceSelection(proposal.text))
     }
 
@@ -131,7 +136,7 @@ public final class PanelModel {
         runningSession = started
         defer { if runningSession == started { runningSession = nil } }
         let invocation = ActionInvocation(query: query, context: context)
-        status = nil
+        clearStatus()
 
         do {
             let result = try await action.perform(invocation)
@@ -172,7 +177,13 @@ public final class PanelModel {
     private func fail(_ action: any Action, with error: any Error) {
         let message = "\(action.title) failed: \(error.localizedDescription)"
         status = message
+        statusLink = (error as? ModelError)?.link
         onFailure(message)
+    }
+
+    private func clearStatus() {
+        status = nil
+        statusLink = nil
     }
 
     private func action(for id: ActionID) -> (any Action)? {

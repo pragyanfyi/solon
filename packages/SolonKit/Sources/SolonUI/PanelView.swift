@@ -24,12 +24,17 @@ public struct PanelView: View {
             }
             if let status = model.status {
                 Divider()
-                Text(status)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                HStack(spacing: 12) {
+                    Text(status)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let link = model.statusLink {
+                        Link(link.title, destination: link.url)
+                    }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
         }
         .frame(width: 680)
