@@ -36,6 +36,21 @@ private struct StubTool: InstalledToolProvider {
     }
 }
 
+private struct StubKeyProvider: APIKeyProvider {
+    let id = "key"
+    let displayName = "Key"
+    let key = APIKey(name: "key", service: "Key", store: EmptyStore())
+
+    func check(_ key: String) throws {
+        if key == "bad" { throw ModelError.signInNeeded(service: "Key") }
+    }
+    func models() -> [ModelOption] { [] }
+    /// Answers only once cancelled.
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { _ in }
+    }
+}
+
 @MainActor
 struct AISettingsModelTests {
     private let preferences = AIPreferences(
@@ -97,6 +112,32 @@ struct AISettingsModelTests {
         model.stopUsing(.claudeCode)
         #expect(preferences.connection == .appleIntelligence)
         #expect(model.choices == [.appleIntelligence])
+    }
+
+    @Test func aKeyIsUsedOnceItIsAcceptedUntilItIsRemoved() async {
+        let model = AISettingsModel(
+            preferences: preferences, account: ChatGPTAccount(store: EmptyStore()),
+            providers: [.appleIntelligence: StubProvider(), .claudeKey: StubKeyProvider()])
+        model.refresh()
+        #expect(model.keyStatus(of: .claudeKey) == .notLoaded)
+        await wait { model.keyStatus(of: .claudeKey) == .missing }
+
+        #expect(await model.addKey("bad", for: .claudeKey) == "Key did not accept this key.")
+        #expect(preferences.connection == .appleIntelligence)
+
+        #expect(await model.addKey("good", for: .claudeKey) == nil)
+        #expect(model.keyStatus(of: .claudeKey) == .saved)
+        #expect(preferences.connection == .claudeKey)
+
+        // A test of the old key says nothing about the new one.
+        model.test(.claudeKey)
+        #expect(model.tests[.claudeKey] == .running)
+        #expect(await model.addKey("better", for: .claudeKey) == nil)
+        #expect(model.tests[.claudeKey] == nil)
+
+        model.removeKey(for: .claudeKey)
+        await wait { model.keyStatus(of: .claudeKey) == .missing }
+        #expect(model.problem(with: .claudeKey) != nil)
     }
 
     @Test func testShowsWhatHappened() async {

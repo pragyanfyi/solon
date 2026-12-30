@@ -135,7 +135,7 @@ public struct ClaudeAPIProvider: APIKeyProvider {
             case "message_stop":
                 return
             case "error":
-                throw Self.failure(type: event.error?.type, status: nil)
+                throw Self.failure(event.error, status: nil)
             default: break
             }
         }
@@ -155,7 +155,10 @@ public struct ClaudeAPIProvider: APIKeyProvider {
         var error: Failure?
     }
 
-    private struct Failure: Decodable { var type: String? }
+    private struct Failure: Decodable {
+        var type: String?
+        var message: String?
+    }
 
     private static func request(_ path: String, key: String) -> URLRequest {
         var request = URLRequest(url: URL(known: "\(base)/\(path)"))
@@ -168,12 +171,19 @@ public struct ClaudeAPIProvider: APIKeyProvider {
 
     private static func failure(_ data: Data, status: Int) -> ModelError {
         struct Reply: Decodable { var error: Failure? }
-        let type = (try? JSONDecoder().decode(Reply.self, from: data))?.error?.type
-        return failure(type: type, status: status)
+        return failure(
+            (try? JSONDecoder().decode(Reply.self, from: data))?.error, status: status)
     }
 
-    private static func failure(type: String?, status: Int?) -> ModelError {
-        switch type {
+    private static func failure(_ failure: Failure?, status: Int?) -> ModelError {
+        switch failure?.type {
+        case "invalid_request_error":
+            // One type for many problems, so only the message tells these apart.
+            let message = failure?.message?.lowercased() ?? ""
+            if message.contains("prompt is too long") { return .inputTooLong }
+            if message.contains("usage limits") || message.contains("credit balance") {
+                return .usageLimit(service: "Claude API")
+            }
         case "authentication_error": return .signInNeeded(service: "Claude API")
         case "billing_error": return .usageLimit(service: "Claude API")
         case "not_found_error": return .modelUnavailable

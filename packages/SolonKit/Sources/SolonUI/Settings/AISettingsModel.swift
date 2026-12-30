@@ -192,8 +192,8 @@ public final class AISettingsModel {
         providers.compactMapValues { $0 as? any APIKeyProvider }
     }
 
-    public func hasKey(for connection: AIConnection) -> Bool {
-        keyStatus[connection] == .saved
+    public func keyStatus(of connection: AIConnection) -> APIKey.Status {
+        keyStatus[connection] ?? .missing
     }
 
     /// Checks the key with the service, then saves it. Returns why that failed, if it did.
@@ -204,8 +204,10 @@ public final class AISettingsModel {
         } catch {
             return error.localizedDescription
         }
-        tests[connection] = nil
+        clearTest(of: connection)
         update()
+        // Cancelled too late to stop the key from being saved, but not to stop using it.
+        guard !Task.isCancelled else { return nil }
         // The user just connected it, so new requests use it.
         self.connection = connection
         return nil
@@ -216,7 +218,7 @@ public final class AISettingsModel {
         Task {
             do {
                 try await provider.key.remove()
-                tests[connection] = nil
+                clearTest(of: connection)
                 models[connection] = nil
             } catch {
                 tests[connection] = .failed(error.localizedDescription)

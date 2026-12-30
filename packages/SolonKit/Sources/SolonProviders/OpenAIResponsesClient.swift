@@ -27,14 +27,27 @@ struct OpenAIResponsesClient {
 
     /// The models this account can use, best first.
     func models() async throws -> [ModelOption] {
-        let (data, response) = try await authorized { token in
+        let (data, response) = try await modelList()
+        guard response.statusCode == 200 else { throw failure(data, status: response.statusCode) }
+        return try Self.models(from: data)
+    }
+
+    /// Throws if OpenAI does not know the key. A key limited to some permissions may answer but
+    /// not list models, which OpenAI refuses with 403.
+    func checkKey() async throws {
+        let (data, response) = try await modelList()
+        guard [200, 403].contains(response.statusCode) else {
+            throw failure(data, status: response.statusCode)
+        }
+    }
+
+    private func modelList() async throws -> (Data, HTTPURLResponse) {
+        try await authorized { token in
             var request = URLRequest(url: URL(known: "\(Self.base)/models"))
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await http.data(for: request)
             return (data, response)
         }
-        guard response.statusCode == 200 else { throw failure(data, status: response.statusCode) }
-        return try Self.models(from: data)
     }
 
     static func models(from data: Data) throws -> [ModelOption] {

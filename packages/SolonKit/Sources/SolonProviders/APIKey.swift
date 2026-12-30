@@ -38,6 +38,8 @@ public actor APIKey {
     }
 
     func save(_ key: String) throws {
+        // Pressing Cancel while the service checks the key means not to keep it.
+        try Task.checkCancellation()
         try store.write(Data(key.utf8), for: name)
         keep(key)
     }
@@ -128,7 +130,7 @@ public struct OpenAIKeyProvider: APIKeyProvider {
     }
 
     public func check(_ key: String) async throws {
-        _ = try await client { key }.models()
+        try await client { key }.checkKey()
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {

@@ -93,6 +93,35 @@ struct APIKeyProviderTests {
         }
     }
 
+    @Test(arguments: [
+        ("prompt is too long: 1000001 tokens > 1000000 maximum", ModelError.inputTooLong),
+        ("You have reached your specified API usage limits.", .usageLimit(service: "Claude API")),
+        ("Your credit balance is too low.", .usageLimit(service: "Claude API")),
+        ("secret detail", .failed(reason: "Claude could not answer. Try again.")),
+    ])
+    func claudeInvalidRequestsAreToldApart(_ message: String, _ error: ModelError) async {
+        store.items["claude-key"] = Data("k".utf8)
+        let body = #"{"error":{"type":"invalid_request_error","message":"\#(message)"}}"#
+        await #expect(throws: error) { try await answer(claude(status: 400, body).0) }
+    }
+
+    @Test func anOpenAIKeyThatMayNotListModelsIsAccepted() async throws {
+        let provider = OpenAIKeyProvider(
+            store: store, http: FakeHTTP { _ in (403, "{}") }, chosenModel: { nil })
+        try await provider.connect("sk-limited")
+        #expect(provider.availability.isAvailable)
+    }
+
+    @Test func aCancelledKeyIsNotSaved() async {
+        let (provider, _) = claude(#"{"data":[]}"#)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await provider.connect("sk-good")
+        }
+        _ = await task.result
+        #expect(store.read("claude-key") == nil)
+    }
+
     @Test func openAIUsesItsOwnKeyAndADefaultModel() async throws {
         store.items["openai-key"] = Data("sk-o".utf8)
         let http = FakeHTTP { _ in

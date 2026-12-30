@@ -152,21 +152,32 @@ extension AISettingsView {
     private func keyRow(_ connection: AIConnection) -> some View {
         ConnectionRow(
             title: model.name(of: connection),
-            detail: model.hasKey(for: connection) ? "Key saved" : "No key",
+            detail: keyDetail(connection),
             result: model.tests[connection]
         ) {
             Image(systemName: "key").resizable().scaledToFit().padding(5)
         } controls: {
-            if model.hasKey(for: connection) {
+            switch model.keyStatus(of: connection) {
+            case .saved:
                 TestButton(connection: connection, model: model)
                 OptionsMenu(name: model.name(of: connection)) {
                     Button("Replace Key…") { keyBeingAdded = connection }
                     Button("Remove Key") { model.removeKey(for: connection) }
                 }
-            } else {
+            case .missing:
                 Button("Add Key…") { keyBeingAdded = connection }
                     .accessibilityLabel("Add \(model.name(of: connection)) key")
+            case .notLoaded:
+                Button("Try Again") { model.refresh() }
             }
+        }
+    }
+
+    private func keyDetail(_ connection: AIConnection) -> String {
+        switch model.keyStatus(of: connection) {
+        case .saved: "Key saved"
+        case .missing: "No key"
+        case .notLoaded: "Solon could not read the Keychain."
         }
     }
 
