@@ -61,7 +61,7 @@ public struct ActionInvocation: Sendable {
 }
 
 /// What the panel should do after an action runs.
-public enum ActionResult: Sendable, Equatable {
+public enum ActionResult: Sendable {
     /// Done; hide the panel.
     case dismiss
     /// Show a short confirmation, such as "Copied".
@@ -70,4 +70,7 @@ public enum ActionResult: Sendable, Equatable {
     case text(String)
     /// Replace the user's selection in the app they came from.
     case replaceSelection(String)
+    /// Show text as it is written, and replace the selection only if the user accepts it.
+    /// Each element is the full text so far.
+    case proposedReplacement(AsyncThrowingStream<String, any Error>)
 }

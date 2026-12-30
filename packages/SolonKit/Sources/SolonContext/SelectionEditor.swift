@@ -25,7 +25,11 @@ public final class SelectionEditor: SelectionReading {
     private let pasteboard: NSPasteboard
     private let timing: Timing
     private let frontmostProcess: () -> Int32?
-    private var isBusy = false
+    /// Solon is copying or pasting in the other app, so the panel must not take the keyboard.
+    public private(set) var isBusy = false
+    /// Text read with ⌘C, and what it was read for. Accessibility cannot tell whether that
+    /// selection has changed since.
+    private var lastCopy: (context: ContextSnapshot, text: String)?
 
     public convenience init() {
         self.init(
@@ -56,7 +60,9 @@ public final class SelectionEditor: SelectionReading {
         }
         return try await exclusively {
             try await focusTarget(of: context)
-            return try await copySelection()
+            let text = try await copySelection()
+            lastCopy = (context, text)
+            return text
         }
     }
 
@@ -69,15 +75,25 @@ public final class SelectionEditor: SelectionReading {
             // The user may have changed the selection while an answer was being written.
             if let original = context.selectedText {
                 switch accessibility.selection(in: process) {
-                case .text(original), .unknown: break
+                case .text(original): break
                 case .text, .none: throw SelectionError.selectionChanged
+                case .unknown:
+                    // It could be read before, so do not replace it without looking.
+                    try await requireUnchanged(original)
+                    try requireInFront(process)
                 }
+            } else if let copy = lastCopy, copy.context == context {
+                try await requireUnchanged(copy.text)
+                // Copying takes a moment, and the user may have switched apps meanwhile.
+                try requireInFront(process)
             }
             switch accessibility.replaceSelection(with: text, in: process) {
-            case .replaced: return
+            case .replaced: break
             case .uncertain: throw SelectionError.failed
             case .unsupported: try await paste(text)
             }
+            // Kept until now, so that trying again after an error is checked too.
+            lastCopy = nil
         }
     }
 
@@ -103,9 +119,24 @@ public final class SelectionEditor: SelectionReading {
         }
         yieldFocus()
         try await Task.sleep(for: timing.focusSettle)
+        try requireInFront(process)
+        return process
+    }
+
+    private func requireInFront(_ process: Int32) throws {
         guard frontmostProcess() == process else { throw SelectionError.targetChanged }
         guard !keys.isSecureInputActive else { throw SelectionError.secureInput }
-        return process
+    }
+
+    /// Copies the selection again and compares it with the text it had before.
+    private func requireUnchanged(_ original: String) async throws {
+        do {
+            guard try await copySelection() == original else {
+                throw SelectionError.selectionChanged
+            }
+        } catch SelectionError.nothingSelected {
+            throw SelectionError.selectionChanged
+        }
     }
 
     private func copySelection() async throws -> String {

@@ -42,19 +42,23 @@ private final class FakeKeys: CommandKeySending {
     // Never the user's clipboard.
     private let pasteboard = NSPasteboard.withUniqueName()
 
-    private func editor(frontmost: Int32 = 42) -> SelectionEditor {
+    private func editor(
+        frontmost: @escaping @autoclosure () -> Int32 = 42
+    ) -> SelectionEditor {
         SelectionEditor(
             accessibility: accessibility, keys: keys, pasteboard: pasteboard,
             timing: .init(
                 focusSettle: .zero, copyTimeout: .milliseconds(50),
                 pollInterval: .milliseconds(1), pasteSettle: .milliseconds(1)),
-            frontmostProcess: { frontmost })
+            frontmostProcess: { frontmost() })
     }
 
-    private func context(_ selection: ContextSnapshot.Selection) -> ContextSnapshot {
+    private func context(
+        _ selection: ContextSnapshot.Selection, at date: Date = .now
+    ) -> ContextSnapshot {
         ContextSnapshot(
             frontmostApp: .init(bundleIdentifier: "test", name: "Test", processIdentifier: 42),
-            selection: selection)
+            selection: selection, capturedAt: date)
     }
 
     private func setClipboard(_ text: String) {
@@ -117,6 +121,62 @@ private final class FakeKeys: CommandKeySending {
         #expect(clipboard == "newer")
     }
 
+    @Test func copiedSelectionIsCheckedAgainBeforeItIsReplaced() async throws {
+        setClipboard("mine")
+        let editor = editor()
+        let context = context(.unknown)
+        var selected = "old"
+        var pasted: [String?] = []
+        keys.onPress = { key in
+            if key == "c" { setClipboard(selected) } else { pasted.append(clipboard) }
+        }
+        _ = try await editor.selectedText(for: context)
+        try await editor.replaceSelection(with: "new", in: context)
+        #expect(pasted == ["new"])
+
+        _ = try await editor.selectedText(for: context)
+        selected = "other"
+        await #expect(throws: SelectionError.selectionChanged) {
+            try await editor.replaceSelection(with: "new", in: context)
+        }
+        #expect(pasted == ["new"])
+        #expect(accessibility.replacedWith == ["new"])
+        #expect(clipboard == "mine")
+    }
+
+    @Test func switchingAppsDuringTheSecondCopyReplacesNothing() async throws {
+        setClipboard("mine")
+        var frontmost: Int32 = 42
+        let editor = editor(frontmost: frontmost)
+        keys.onPress = { _ in setClipboard("old") }
+        _ = try await editor.selectedText(for: context(.unknown, at: .distantPast))
+        keys.onPress = { _ in
+            setClipboard("old")
+            frontmost = 7
+        }
+        await #expect(throws: SelectionError.targetChanged) {
+            try await editor.replaceSelection(
+                with: "new", in: context(.unknown, at: .distantPast))
+        }
+        #expect(keys.pressed == ["c", "c"])
+        #expect(accessibility.replacedWith.isEmpty)
+        #expect(clipboard == "mine")
+    }
+
+    @Test func aClearedSelectionCountsAsChangedEveryTime() async throws {
+        let editor = editor()
+        let context = context(.unknown)
+        keys.onPress = { _ in setClipboard("old") }
+        _ = try await editor.selectedText(for: context)
+        keys.onPress = { _ in }
+        for _ in 0..<2 {
+            await #expect(throws: SelectionError.selectionChanged) {
+                try await editor.replaceSelection(with: "new", in: context)
+            }
+        }
+        #expect(!keys.pressed.contains("v"))
+    }
+
     /// The app may still apply the change, so pasting as well could insert it twice.
     @Test func uncertainReplacementIsNotRetried() async {
         accessibility.replacement = .uncertain
@@ -134,6 +194,22 @@ private final class FakeKeys: CommandKeySending {
         }
         #expect(accessibility.replacedWith.isEmpty)
         #expect(keys.pressed.isEmpty)
+    }
+
+    /// Accessibility reported the selection when the panel opened, but not any more.
+    @Test func aSelectionThatCannotBeReadAgainIsCopied() async throws {
+        accessibility.current = .unknown
+        setClipboard("mine")
+        var selected = "other"
+        keys.onPress = { key in if key == "c" { setClipboard(selected) } }
+        await #expect(throws: SelectionError.selectionChanged) {
+            try await editor().replaceSelection(with: "new", in: context(.text("old")))
+        }
+        #expect(keys.pressed == ["c"])
+        selected = "old"
+        try await editor().replaceSelection(with: "new", in: context(.text("old")))
+        #expect(keys.pressed == ["c", "c", "v"])
+        #expect(clipboard == "mine")
     }
 
     @Test func anotherAppInFrontIsLeftAlone() async {

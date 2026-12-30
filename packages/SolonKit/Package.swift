@@ -18,13 +18,15 @@ let package = Package(
         .target(name: "SolonContext", dependencies: ["SolonCore"]),
         // Model providers: Apple Intelligence today; Claude, OpenAI and agent CLIs later.
         .target(name: "SolonProviders", dependencies: ["SolonCore"]),
-        // Built-in actions: open apps, and later windows and files.
-        .target(name: "SolonActions", dependencies: ["SolonCore"]),
+        // Built-in actions: open apps, change selected text, and later windows and files.
+        .target(name: "SolonActions", dependencies: ["SolonCore", "SolonProviders"]),
         // SwiftUI views and view models for the panel.
         .target(name: "SolonUI", dependencies: ["SolonCore"]),
         .testTarget(name: "SolonCoreTests", dependencies: ["SolonCore"]),
         .testTarget(name: "SolonContextTests", dependencies: ["SolonContext", "SolonCore"]),
         .testTarget(name: "SolonUITests", dependencies: ["SolonUI", "SolonCore"]),
-        .testTarget(name: "SolonActionsTests", dependencies: ["SolonActions", "SolonCore"]),
+        .testTarget(
+            name: "SolonActionsTests",
+            dependencies: ["SolonActions", "SolonCore", "SolonProviders"]),
     ]
 )

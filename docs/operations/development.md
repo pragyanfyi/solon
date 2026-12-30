@@ -15,7 +15,7 @@ cd solon
 make run
 ```
 
-Solon lives in the menu bar (no Dock icon). Press **⌥Space** to open the panel, type to search apps, ⏎ to open, Esc to close.
+Solon lives in the menu bar (no Dock icon). Press **⌥Space** to open the panel, type to search apps, ⏎ to open, Esc to close. To rewrite text with Apple Intelligence, select it in any app, open the panel and type an instruction such as "make this more concise".
 
 To open the project in Xcode instead: `make project && open apps/macos/Solon.xcodeproj`.
 
@@ -44,8 +44,8 @@ Find your team ID in Xcode under Settings → Accounts, or in your certificate's
 | --- | --- |
 | `SolonCore` | `Action`, `ActionRegistry`, `FuzzyMatcher`, `ContextSnapshot`. Foundation only. |
 | `SolonContext` | Context providers: frontmost app and selected text; next Finder, browser. `SelectionEditor` replaces the selection. |
-| `SolonProviders` | `ModelProvider` and `AppleIntelligenceProvider`. |
-| `SolonActions` | Built-in actions, such as opening apps. |
+| `SolonProviders` | `ModelProvider`, `AppleIntelligenceProvider` and `ModelError`. |
+| `SolonActions` | Built-in actions: opening apps, changing the selected text. |
 | `SolonUI` | `PanelModel` and `PanelView`. |
 
 ## Checks

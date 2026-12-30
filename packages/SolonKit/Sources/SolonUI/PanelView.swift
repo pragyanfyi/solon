@@ -12,7 +12,13 @@ public struct PanelView: View {
     public var body: some View {
         VStack(spacing: 0) {
             searchField
-            if !model.rows.isEmpty {
+            if let proposal = model.proposal {
+                Divider()
+                ProposalView(
+                    proposal: proposal,
+                    accept: { Task { await model.submit() } },
+                    cancel: { model.cancelProposal() })
+            } else if !model.rows.isEmpty {
                 Divider()
                 results
             }
@@ -27,6 +33,8 @@ public struct PanelView: View {
             }
         }
         .frame(width: 680)
+        // Scroll views can shrink to nothing, and the window would then hide their content.
+        .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onChange(of: model.focusRequest, initial: true) { searchFocused = true }
@@ -50,7 +58,7 @@ public struct PanelView: View {
                     return .handled
                 }
                 .onSubmit {
-                    Task { await model.runSelected() }
+                    Task { await model.submit() }
                 }
         }
         .padding(.horizontal, 16)
@@ -77,6 +85,46 @@ public struct PanelView: View {
                 guard model.rows.indices.contains(index) else { return }
                 proxy.scrollTo(model.rows[index].id)
             }
+        }
+    }
+}
+
+/// Text a model is writing, with what ⏎ and Esc do.
+private struct ProposalView: View {
+    let proposal: PanelModel.Proposal
+    let accept: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !proposal.text.isEmpty {
+                ScrollView {
+                    Text(proposal.text)
+                        .font(.body)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                }
+                .frame(maxHeight: 360)
+                Divider()
+            }
+            HStack(spacing: 8) {
+                if !proposal.isFinished {
+                    ProgressView().controlSize(.small)
+                    Text("Writing…")
+                }
+                Spacer()
+                Button("Cancel", action: cancel)
+                // The default button, so ⏎ works even after the user clicks the text.
+                Button("Replace", action: accept)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!proposal.isFinished || proposal.isAccepted)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
         }
     }
 }

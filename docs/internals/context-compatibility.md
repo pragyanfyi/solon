@@ -13,12 +13,15 @@
 - The fallbacks hide the panel, save every item on the clipboard and put it back afterwards. If something else is copied during a paste, the newer content is kept.
 - Web content (anything inside an `AXWebArea`) is always replaced with ⌘V, because it can report a successful write without changing anything.
 - If a write times out, Solon does not try ⌘V as well, because the text could be inserted twice.
+- Text read with ⌘C is copied again just before it is replaced, to check that it is still the same.
 - Nothing is replaced if another app is in front, the selection changed, or a password field is active.
 
 ## Known limits
 
 - During ⌘C, clipboard managers may record the selected text. Pasted text is marked transient, which managers can honour.
 - Some editors copy the whole line on ⌘C when nothing is selected. Solon cannot tell that apart from a real selection.
+- If another program writes to the clipboard while Solon waits for ⌘C, Solon can mistake that for the selection. The rewrite is still shown before anything is replaced.
+- Solon compares the selected text, not its position. If the selection moves to identical text elsewhere, that is what gets replaced.
 - An app that takes longer than 400 ms to read the clipboard after ⌘V would paste the old clipboard.
 
 ## Compatibility
