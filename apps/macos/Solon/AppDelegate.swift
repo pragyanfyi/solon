@@ -30,9 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var registry = ActionRegistry(ApplicationCatalog().applications())
         registry.register(UppercaseSelectionAction(selection: selection))
         model.registry = registry
-        model.fallback = RewriteSelectionAction(
-            selection: selection,
-            provider: ChosenProvider(preferences: preferences, providers: providers))
+        let provider = ChosenProvider(preferences: preferences, providers: providers)
+        model.fallbacks = [
+            .init(
+                RewriteSelectionAction(selection: selection, provider: provider),
+                needsSelection: true),
+            .init(AskAction(provider: provider, selection: selection), needsSelection: true),
+            .init(AskAction(provider: provider)),
+        ]
+        model.onCopy = { text in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
         model.onResult = { [weak self] result in self?.handle(result) }
         model.onFailure = { [weak self] _ in
             // The model already shows the message. Solon may have hidden the panel.
@@ -89,11 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
         case .replaceSelection(let text):
             replaceSelection(with: text, in: model.context)
-        case .proposedReplacement:
-            // Reading the selection may have hidden the panel.
+        case .proposedReplacement, .answer, .message, .text:
+            // The model shows it. Reading the selection may have hidden the panel.
             panel.reveal()
-        case .message, .text:
-            break
         }
     }
 

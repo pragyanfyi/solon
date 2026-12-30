@@ -50,7 +50,7 @@ struct ProposalTests {
     init() {
         let (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
         self.continuation = continuation
-        model.fallback = ProposingAction(stream: stream)
+        model.fallbacks = [.init(ProposingAction(stream: stream), needsSelection: true)]
         model.query = "make it shorter"
     }
 
@@ -138,7 +138,7 @@ struct ProposalTests {
         model.query = "fail"
         #expect(model.rows.map(\.id) == ["test.fail"])
         model.query = "zzz"
-        #expect(model.rows.map(\.id) == ["test.propose"])
+        #expect(model.rows.isEmpty)
     }
 }
 
@@ -167,7 +167,9 @@ struct LateResultTests {
         let (started, didStart) = AsyncStream<Void>.makeStream()
         let (finish, letFinish) = AsyncStream<Void>.makeStream()
         let model = PanelModel()
-        model.fallback = SlowAction(started: didStart, finish: finish, error: error)
+        model.fallbacks = [
+            .init(SlowAction(started: didStart, finish: finish, error: error), needsSelection: true)
+        ]
         model.query = "make it shorter"
         var calls = 0
         var outdated = 0

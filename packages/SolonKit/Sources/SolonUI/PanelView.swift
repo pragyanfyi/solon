@@ -101,8 +101,17 @@ public struct PanelView: View {
     }
 }
 
-/// Text a model is writing, with what ⏎ and Esc do.
+/// Text a model is writing, with what ⏎ does with it.
 private struct ProposalView: View {
+    /// Models write bold text and code as Markdown, even when asked for plain text. Lines stay
+    /// as they are, and so does text that is not valid Markdown.
+    private static func formatted(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace,
+            failurePolicy: .returnPartiallyParsedIfPossible)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
     let proposal: PanelModel.Proposal
     let accept: () -> Void
     let cancel: () -> Void
@@ -111,11 +120,15 @@ private struct ProposalView: View {
         VStack(spacing: 0) {
             if !proposal.text.isEmpty {
                 ScrollView {
-                    Text(proposal.text)
-                        .font(.body)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
+                    Text(
+                        proposal.purpose == .copy
+                            ? Self.formatted(proposal.text) : AttributedString(proposal.text)
+                    )
+                    .font(.body)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
                 }
                 .frame(maxHeight: 360)
                 Divider()
@@ -126,9 +139,10 @@ private struct ProposalView: View {
                     Text("Writing…")
                 }
                 Spacer()
-                Button("Cancel", action: cancel)
-                // The default button, so ⏎ works even after the user clicks the text.
-                Button("Replace", action: accept)
+                Button(
+                    proposal.purpose == .copy && proposal.isFinished ? "Back" : "Cancel",
+                    action: cancel)
+                Button(proposal.purpose == .copy ? "Copy" : "Replace", action: accept)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!proposal.isFinished || proposal.isAccepted)
