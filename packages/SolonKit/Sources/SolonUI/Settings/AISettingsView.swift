@@ -185,11 +185,13 @@ extension AISettingsView {
                 Button("Check Again") { model.refresh() }
             } else if model.isEnabled(tool) {
                 TestButton(connection: tool, model: model)
+            } else {
+                Button("Use \(model.name(of: tool))") { model.use(tool) }
+            }
+            if model.isEnabled(tool) {
                 OptionsMenu(name: model.name(of: tool)) {
                     Button("Stop Using \(model.name(of: tool))") { model.stopUsing(tool) }
                 }
-            } else {
-                Button("Use \(model.name(of: tool))") { model.use(tool) }
             }
         }
     }

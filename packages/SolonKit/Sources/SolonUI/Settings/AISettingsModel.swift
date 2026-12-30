@@ -50,6 +50,7 @@ public final class AISettingsModel {
     @ObservationIgnored private let account: ChatGPTAccount
     @ObservationIgnored private let providers: [AIConnection: any ModelProvider]
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var testTasks: [AIConnection: Task<Void, Never>] = [:]
 
     public init(
         preferences: AIPreferences, account: ChatGPTAccount,
@@ -107,7 +108,7 @@ public final class AISettingsModel {
 
     public func stopUsing(_ tool: AIConnection) {
         preferences.setEnabled(false, for: tool)
-        tests[tool] = nil
+        clearTest(of: tool)
         // Back to the private default, not to another account.
         if connection == tool { connection = .appleIntelligence }
         update()
@@ -145,7 +146,7 @@ public final class AISettingsModel {
     public func test(_ connection: AIConnection) {
         guard let provider = providers[connection], tests[connection] != .running else { return }
         tests[connection] = .running
-        Task {
+        testTasks[connection] = Task {
             let start = ContinuousClock.now
             do {
                 var answer = ""
@@ -157,13 +158,21 @@ public final class AISettingsModel {
                 guard answer.contains(where: { !$0.isWhitespace }) else {
                     throw ModelError.emptyReply
                 }
+                try Task.checkCancellation()
                 let time = (ContinuousClock.now - start) / .seconds(1)
                 tests[connection] = .passed(seconds: time)
             } catch {
+                guard !Task.isCancelled else { return }
                 tests[connection] = .failed(error.localizedDescription)
             }
             refresh()
         }
+    }
+
+    /// Forgets a result, and a test that still runs, because the connection changed.
+    private func clearTest(of connection: AIConnection) {
+        testTasks.removeValue(forKey: connection)?.cancel()
+        tests[connection] = nil
     }
 
     private func loadModels() {
@@ -236,7 +245,7 @@ public final class AISettingsModel {
             }
             isSigningIn = false
             signInTask = nil
-            tests[.chatGPT] = nil
+            clearTest(of: .chatGPT)
             refresh()
         }
     }
@@ -266,7 +275,7 @@ public final class AISettingsModel {
                         "Signed out on this Mac, but OpenAI did not confirm it. You can also disconnect Solon in ChatGPT settings."
                 }
                 models[.chatGPT] = nil
-                tests[.chatGPT] = nil
+                clearTest(of: .chatGPT)
             } catch {
                 chatGPTMessage = error.localizedDescription
             }

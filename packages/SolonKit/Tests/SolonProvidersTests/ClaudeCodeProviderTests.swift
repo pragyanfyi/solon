@@ -123,6 +123,15 @@ struct ClaudeCodeReplyTests {
         #expect(reason.contains("“sonnet”"))
     }
 
+    @Test(arguments: [
+        #"{"type":"result","is_error":false,"result":"Hi","stop_reason":"max_tokens"}"#,
+        #"{"type":"result","subtype":"error_max_turns","is_error":false}"#,
+    ])
+    func aCutOffAnswerIsNotComplete(line: String) {
+        #expect(
+            updates([messageStart, delta("Hi"), line]) == [.text("Hi"), .failed(.interrupted)])
+    }
+
     @Test func reportsRefusalsAndEmptyReplies() {
         let refusal = #"{"type":"result","is_error":false,"result":"","stop_reason":"refusal"}"#
         let empty = #"{"type":"result","is_error":false,"result":""}"#
