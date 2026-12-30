@@ -75,3 +75,55 @@ struct ConfirmationTests {
         #expect(Plain().preview(for: invocation) == ActionPreview(title: "Empty Trash"))
     }
 }
+
+private struct ReviewAction: Action {
+    let id: ActionID = "test.review"
+    let title = "Make"
+    let next: any Action
+    func perform(_ invocation: ActionInvocation) async throws -> ActionResult {
+        .review(ActionPreview(title: "Standup", steps: ["Open Notes"]), then: next)
+    }
+}
+
+private struct Saved: Action {
+    let id: ActionID = "test.saved"
+    let title = "Save"
+    func perform(_ invocation: ActionInvocation) async throws -> ActionResult { .message("Saved") }
+}
+
+@MainActor
+struct ReviewTests {
+    private func model(then next: any Action) -> PanelModel {
+        let model = PanelModel(registry: ActionRegistry([Saved()]))
+        model.fallbacks = [
+            .init(ReviewAction(next: next), isExactly: { $0.hasPrefix("make a") }),
+            .init(Saved()),
+        ]
+        model.query = "make a command"
+        return model
+    }
+
+    @Test func aProposedActionRunsAfterReturn() async {
+        let model = model(then: Saved())
+        #expect(model.rows.first?.id == "test.review")
+        await model.submit()
+        #expect(model.confirmation?.preview.steps == ["Open Notes"])
+        #expect(model.status == nil)
+        await model.submit()
+        #expect(model.confirmation == nil)
+        #expect(model.status == "Saved")
+    }
+
+    @Test func aDestructiveProposalStillNeedsCommandReturn() async {
+        let model = model(then: DeletingAction())
+        await model.submit()
+        await model.submit()
+        #expect(model.confirmation?.isDestructive == true)
+    }
+
+    @Test func aFallbackForSomeQueriesIsHiddenForOthers() {
+        let model = model(then: Saved())
+        model.query = "save"
+        #expect(model.rows.map(\.id) == ["test.saved"])
+    }
+}

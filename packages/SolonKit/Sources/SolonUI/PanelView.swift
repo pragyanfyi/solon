@@ -23,6 +23,7 @@ public struct PanelView: View {
                 Divider()
                 ConfirmationView(
                     preview: confirmation.preview,
+                    isDestructive: confirmation.isDestructive,
                     confirm: { Task { await model.confirm() } },
                     cancel: { model.cancelConfirmation() })
             } else if !model.rows.isEmpty {
@@ -158,9 +159,10 @@ private struct ProposalView: View {
     }
 }
 
-/// What a destructive action will do, before it does it.
+/// What an action will do, before it does it.
 private struct ConfirmationView: View {
     let preview: ActionPreview
+    let isDestructive: Bool
     let confirm: () -> Void
     let cancel: () -> Void
 
@@ -186,11 +188,19 @@ private struct ConfirmationView: View {
             .frame(maxHeight: 360)
             Divider()
             HStack(spacing: 8) {
-                Text("Press ⌘⏎ to confirm").foregroundStyle(.secondary)
+                if isDestructive {
+                    Text("Press ⌘⏎ to confirm").foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Cancel", role: .cancel, action: cancel)
-                Button(preview.confirmTitle, role: .destructive, action: confirm)
-                    .keyboardShortcut(.return, modifiers: .command)
+                if isDestructive {
+                    Button(preview.confirmTitle, role: .destructive, action: confirm)
+                        .keyboardShortcut(.return, modifiers: .command)
+                } else {
+                    Button(preview.confirmTitle, action: confirm)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .font(.callout)
             .padding(.horizontal, 16)

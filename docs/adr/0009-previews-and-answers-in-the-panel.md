@@ -16,6 +16,8 @@ ADR 0003 says that the panel previews and confirms destructive actions, but not 
 - The panel asks for a preview whenever `risk` is `destructive`, and runs the action only after the user confirms. An action cannot skip this.
 - ⌘⏎ confirms. ⏎ does nothing, so pressing it twice, or holding it, never confirms by accident. The Human Interface Guidelines also advise against a destructive default button.
 - Editing the query or dismissing the panel cancels.
+- `ActionResult` gains `review(ActionPreview, then: Action)`, for an action that proposes another one. Making a command returns it, and the panel saves the command only after the user has seen its steps. ⏎ accepts, unless the proposed action is destructive.
+- The steps come from the capabilities, never from a model's own description of its plan. `Capability` gains `summary(of:)` for this.
 
 ### Answers
 

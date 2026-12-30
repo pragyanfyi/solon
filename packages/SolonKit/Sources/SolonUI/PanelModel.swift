@@ -32,19 +32,28 @@ public final class PanelModel {
     public struct Fallback {
         let action: any Action
         let needsSelection: Bool
+        let isExactly: ((String) -> Bool)?
 
-        /// - Parameter needsSelection: hides the action when nothing is selected.
-        public init(_ action: any Action, needsSelection: Bool = false) {
+        /// - Parameters:
+        ///   - needsSelection: hides the action when nothing is selected.
+        ///   - isExactly: offers the action only for the queries it is meant for, and then first.
+        public init(
+            _ action: any Action, needsSelection: Bool = false,
+            isExactly: ((String) -> Bool)? = nil
+        ) {
             self.action = action
             self.needsSelection = needsSelection
+            self.isExactly = isExactly
         }
     }
 
-    /// A destructive action that waits for the user's confirmation.
+    /// An action that waits for the user, because it is destructive or was only proposed.
     public struct Confirmation {
         public let preview: ActionPreview
         fileprivate let action: any Action
         fileprivate let invocation: ActionInvocation
+        /// Needs ⌘⏎ instead of ⏎.
+        public var isDestructive: Bool { action.risk.requiresConfirmation }
     }
 
     public var query: String = "" {
@@ -165,6 +174,8 @@ public final class PanelModel {
     /// The proposal stays until the panel is dismissed, so it is not lost if replacing the
     /// selection fails.
     public func submit() async {
+        // Only ⌘⏎ confirms something destructive, so holding ⏎ cannot.
+        if let confirmation { return confirmation.isDestructive ? () : await confirm() }
         guard let proposal else { return await runSelected() }
         guard proposal.isFinished, !proposal.isAccepted else { return }
         self.proposal?.isAccepted = true
@@ -179,7 +190,6 @@ public final class PanelModel {
 
     /// Runs the selected action, or asks the user first if it is destructive.
     public func runSelected() async {
-        // Only ⌘⏎ confirms, so holding ⏎ cannot.
         guard confirmation == nil, rows.indices.contains(selectedIndex),
             let action = action(for: rows[selectedIndex].id)
         else { return }
@@ -247,7 +257,7 @@ public final class PanelModel {
             let result = try await action.perform(invocation)
             guard started == session else { return }
             switch result {
-            case .proposedReplacement, .answer, .text:
+            case .proposedReplacement, .answer, .text, .review:
                 // The query was edited meanwhile, so this answers the old one.
                 guard query == invocation.query else { return onOutdated() }
             case .dismiss, .message, .replaceSelection: break
@@ -259,6 +269,10 @@ public final class PanelModel {
             case .text(let text):
                 cancelProposal()
                 proposal = Proposal(purpose: .copy, text: text, isFinished: true)
+            case .review(let preview, let next):
+                cancelProposal()
+                confirmation = Confirmation(
+                    preview: preview, action: next, invocation: invocation)
             case .message(let message): status = message
             case .dismiss, .replaceSelection: break
             }
@@ -359,9 +373,15 @@ public final class PanelModel {
                     actions.filter { Self.isCloseMatch($0, text) } + found
                     + actions.filter { !Self.isCloseMatch($0, text) }
             }
-            let offered = fallbacks.filter { !$0.needsSelection || context.selection != .none }
-                .map(\.action)
+            let offered = fallbacks.filter {
+                $0.isExactly == nil && (!$0.needsSelection || context.selection != .none)
+            }
+            .map(\.action)
             actions = text.hasSuffix("?") ? offered.reversed() + actions : actions + offered
+            let exact = fallbacks.filter { $0.isExactly?(text) == true }.map(\.action)
+            // An action can be both a match and a fallback, but has only one row.
+            var seen: Set<ActionID> = []
+            actions = (exact + actions).filter { seen.insert($0.id).inserted }
         }
         rows = actions.map {
             Row(

@@ -112,4 +112,6 @@ public enum ActionResult: Sendable {
     case proposedReplacement(AsyncThrowingStream<String, any Error>)
     /// Show an answer as it is written. Each element is the full text so far.
     case answer(AsyncThrowingStream<String, any Error>)
+    /// Show what an action would do, and run it if the user agrees.
+    case review(ActionPreview, then: any Action)
 }
