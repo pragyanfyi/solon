@@ -2,7 +2,8 @@
 public struct RecipeAction: Action {
     public let id: ActionID
     public let title: String
-    public let subtitle: String? = "Recipe"
+    public let subtitle: String? = "Command"
+    public let icon: ActionIcon = .symbol("bolt")
     /// The checked steps, for showing a preview.
     public let plan: ValidatedPlan
 
@@ -26,6 +27,10 @@ public struct RecipeAction: Action {
     }
 
     public var risk: RiskLevel { plan.risk }
+
+    public func preview(for invocation: ActionInvocation) -> ActionPreview {
+        ActionPreview(title: title, steps: plan.summary)
+    }
 
     /// Shows the result of the last step, or hides the panel if there is none.
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {

@@ -20,6 +20,16 @@ public struct MoveWindowAction: Action {
     public var id: ActionID { ActionID("window.\(placement.rawValue)") }
     public var subtitle: String? { "Window" }
     public var risk: RiskLevel { .reversible }
+    public var icon: ActionIcon {
+        switch placement {
+        case .leftHalf: .symbol("rectangle.lefthalf.filled")
+        case .rightHalf: .symbol("rectangle.righthalf.filled")
+        case .topHalf: .symbol("rectangle.tophalf.filled")
+        case .bottomHalf: .symbol("rectangle.bottomhalf.filled")
+        case .maximize: .symbol("rectangle.fill")
+        case .center: .symbol("rectangle.center.inset.filled")
+        }
+    }
 
     public var title: String {
         switch placement {

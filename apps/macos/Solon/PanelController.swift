@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SolonContext
+import SolonCore
 import SolonUI
 import SwiftUI
 
@@ -61,6 +62,13 @@ final class PanelController {
         // Capture first: once the panel is key, the "current" app would be Solon.
         model.prepareForShow(context: contextCapture.snapshot())
         reveal()
+    }
+
+    /// Runs an action from its own shortcut. The panel shows only if there is something to see.
+    func run(_ action: any Action) {
+        guard !isVisible else { return }
+        let context = contextCapture.snapshot()
+        Task { await model.run(action, context: context) }
     }
 
     /// Shows the panel as it was, without capturing the context again.

@@ -72,6 +72,9 @@ public struct PanelView: View {
                 .onSubmit {
                     Task { await model.submit() }
                 }
+            if model.isBusy {
+                ProgressView().controlSize(.small).accessibilityLabel("Working")
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: 56)

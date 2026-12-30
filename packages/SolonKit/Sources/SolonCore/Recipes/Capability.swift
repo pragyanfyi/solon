@@ -14,11 +14,23 @@ public protocol Capability: Sendable {
     /// Has no default, unlike `Action.risk`, because a model may choose this capability.
     var risk: RiskLevel { get }
 
+    /// Tells the user what one step does, such as "Open Notes".
+    ///
+    /// - Parameter inputs: a value, or words such as "the selected text", by input name.
+    func summary(of inputs: [String: String]) -> String
+
     /// Runs with inputs that were checked against `inputs`.
     ///
     /// Must return a value of the type in `output`. Should stop early when its task is
     /// cancelled.
     func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue?
+}
+
+extension Capability {
+    public func summary(of inputs: [String: String]) -> String {
+        let values = self.inputs.compactMap { inputs[$0.name] }
+        return values.isEmpty ? description : "\(description) (\(values.joined(separator: ", ")))"
+    }
 }
 
 /// A stable identifier, such as `app.open`.

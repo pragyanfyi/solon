@@ -1,4 +1,6 @@
 import Carbon.HIToolbox
+import SolonCore
+import SolonUI
 
 /// A system-wide keyboard shortcut, registered with `RegisterEventHotKey`.
 ///
@@ -26,6 +28,11 @@ final class HotKey {
 
         self.reference = reference
         HotKeyCenter.actions[id] = action
+    }
+
+    convenience init?(_ hotkey: HotkeyCombination, action: @escaping @MainActor () -> Void) {
+        guard let keyCode = hotkey.keyCode else { return nil }
+        self.init(keyCode: keyCode, modifiers: hotkey.carbonModifiers, action: action)
     }
 
     isolated deinit {

@@ -21,6 +21,8 @@ struct OpenApplicationCapability: Capability {
     }
     var open: @Sendable (OpenApplicationAction) async throws -> Void = { try await $0.open() }
 
+    func summary(of inputs: [String: String]) -> String { "Open \(inputs["app"] ?? "an app")" }
+
     func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue? {
         let name = invocation.inputs["app"]?.text ?? ""
         let app =

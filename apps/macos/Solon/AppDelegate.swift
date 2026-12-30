@@ -23,14 +23,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .openAIKey: OpenAIKeyProvider { [preferences] in preferences.model(for: .openAIKey) },
         .claudeKey: ClaudeAPIProvider { [preferences] in preferences.model(for: .claudeKey) },
     ]
+    private let windows = WindowMover()
+    private lazy var commands = CommandLibrary(
+        folder: URL.applicationSupportDirectory.appending(path: "Solon/Recipes"),
+        capabilities: .builtIn(windows: windows), runner: PlanRunner(selection: selection))
+    private var builtIn: [any Action] = []
+    private var commandHotKeys: [HotKey] = []
     private lazy var settings = makeSettings()
     private var toggleHotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         selection.yieldFocus = { [weak self] in self?.panel.yieldFocus() }
-        var registry = ActionRegistry(ApplicationCatalog().applications())
-        registry.register(UppercaseSelectionAction(selection: selection))
-        model.registry = registry
+        builtIn =
+            ApplicationCatalog().applications() + MoveWindowAction.all(windows: windows)
+            + [UppercaseSelectionAction(selection: selection)]
+        model.registry = ActionRegistry(builtIn)
+        commands.onChange = { [weak self] in self?.useCommands() }
+        loadCommands()
         let provider = ChosenProvider(preferences: preferences, providers: providers)
         model.fallbacks = [
             .init(
@@ -49,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The model already shows the message. Solon may have hidden the panel.
             self?.panel.reveal()
         }
+        model.onConfirmationNeeded = { [weak self] in self?.panel.reveal() }
         model.onOutdated = { [weak self] in self?.panel.reveal() }
 
         // ⌥Space by default. Configurable hotkeys arrive with Make mode.
@@ -73,6 +83,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await provider.key.load()
             }
         }
+    }
+
+    private func loadCommands() {
+        Task {
+            do { try await commands.load() } catch {
+                NSLog("Solon: could not read the folder with saved commands.")
+            }
+        }
+    }
+
+    /// Offers the user's commands in the panel, and registers their shortcuts.
+    private func useCommands() {
+        model.registry = ActionRegistry(commands.actions + builtIn)
+        // Frees the old shortcuts first, or the same ones could not be registered again.
+        commandHotKeys = []
+        var refused: Set<HotkeyCombination> = []
+        for command in commands.commands {
+            guard let hotkey = command.hotkey, let action = commands.action(for: command.id)
+            else { continue }
+            if let key = HotKey(hotkey, action: { [weak self] in self?.run(action) }) {
+                commandHotKeys.append(key)
+            } else {
+                refused.insert(hotkey)
+            }
+        }
+        commands.refusedHotkeys = refused
+    }
+
+    private func run(_ action: any Action) {
+        guard !selection.isBusy else { return }
+        panel.run(action)
     }
 
     func showSettings() {

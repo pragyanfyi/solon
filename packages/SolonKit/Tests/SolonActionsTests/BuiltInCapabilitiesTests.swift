@@ -47,6 +47,22 @@ struct BuiltInCapabilitiesTests {
         #expect(registry.all.allSatisfy { $0.output == nil })
     }
 
+    @Test func eachStepIsExplainedInWords() throws {
+        let plan = Plan(steps: [
+            PlanStep(use: "app.open", with: ["app": "Notes"]),
+            PlanStep(use: "url.open", with: ["url": "https://example.com/a?b=c"]),
+            PlanStep(use: "window.move", with: ["to": "left-half", "app": "Notes"]),
+            PlanStep(use: "window.move", with: ["to": "maximize"]),
+            PlanStep(use: "app.open", with: ["app": .context(.frontmostApp)]),
+        ])
+        #expect(
+            try plan.validated(with: .builtIn(windows: windows)).summary == [
+                "Open Notes", "Open https://example.com/a?b=c",
+                "Move the window of Notes to the left half",
+                "Maximize the window of the current app", "Open the current app",
+            ])
+    }
+
     @Test func opensTheAppWithThatName() async throws {
         let opened = Mutex<[String]>([])
         try await withCatalog { catalog in

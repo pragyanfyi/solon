@@ -92,9 +92,14 @@ public final class PanelModel {
     private var session = 0
     /// The session an action is running for, so ⏎ pressed twice runs it once.
     private var runningSession: Int?
+    /// An action has been running long enough that the user should see it.
+    public private(set) var isBusy = false
 
     /// Called after an action runs, with what it returned.
     public var onResult: (ActionResult) -> Void = { _ in }
+
+    /// Called when an action that was run from outside the panel has to be confirmed in it.
+    public var onConfirmationNeeded: () -> Void = {}
 
     /// Copies an answer the user accepted. Set by the app.
     public var onCopy: (String) -> Void = { _ in }
@@ -128,6 +133,7 @@ public final class PanelModel {
         cancelProposal()
         confirmation = nil
         searchTask?.cancel()
+        isBusy = false
         session += 1
     }
 
@@ -201,6 +207,14 @@ public final class PanelModel {
         await start(alternative)
     }
 
+    /// Runs an action from outside the panel, such as its own shortcut. It still asks first if
+    /// the action is destructive, and then calls `onConfirmationNeeded`.
+    public func run(_ action: any Action, context: ContextSnapshot) async {
+        prepareForShow(context: context)
+        await start(action)
+        if confirmation != nil { onConfirmationNeeded() }
+    }
+
     /// Runs the action that waits for confirmation, exactly as it was previewed.
     public func confirm() async {
         guard let confirmation else { return }
@@ -216,7 +230,17 @@ public final class PanelModel {
         guard runningSession != session else { return }
         let started = session
         runningSession = started
-        defer { if runningSession == started { runningSession = nil } }
+        let progress = Task {
+            try await Task.sleep(for: .milliseconds(300))
+            isBusy = true
+        }
+        defer {
+            progress.cancel()
+            if runningSession == started {
+                runningSession = nil
+                isBusy = false
+            }
+        }
         clearStatus()
 
         do {

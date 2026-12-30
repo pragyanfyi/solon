@@ -23,6 +23,20 @@ struct MoveWindowCapability: Capability {
     let windows: any WindowMoving
     let catalog: ApplicationCatalog
 
+    func summary(of inputs: [String: String]) -> String {
+        let app = inputs["app"] ?? "the current app"
+        let window = "the window of \(app)"
+        return switch inputs["to"].flatMap(WindowPlacement.init) {
+        case .leftHalf: "Move \(window) to the left half"
+        case .rightHalf: "Move \(window) to the right half"
+        case .topHalf: "Move \(window) to the top half"
+        case .bottomHalf: "Move \(window) to the bottom half"
+        case .maximize: "Maximize \(window)"
+        case .center: "Center \(window)"
+        case nil: "Move \(window)"
+        }
+    }
+
     func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue? {
         guard let to = invocation.inputs["to"]?.text, let placement = WindowPlacement(rawValue: to)
         else { throw WindowError.failed }

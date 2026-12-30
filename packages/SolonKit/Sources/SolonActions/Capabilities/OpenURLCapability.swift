@@ -16,6 +16,8 @@ struct OpenURLCapability: Capability {
         try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    func summary(of inputs: [String: String]) -> String { "Open \(inputs["url"] ?? "a page")" }
+
     func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue? {
         guard let url = invocation.inputs["url"]?.url, Self.isWebAddress(url) else {
             throw OpenURLError.notWebAddress
