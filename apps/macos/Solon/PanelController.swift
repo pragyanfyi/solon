@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SolonContext
 import SolonUI
 import SwiftUI
@@ -60,6 +61,11 @@ final class PanelController {
             guard let self, !hasYieldedFocus else { return }
             hide()
         })
+        panel.onReturn = { [weak self] in
+            guard let self, model.proposal != nil else { return false }
+            Task { await self.model.submit() }
+            return true
+        }
         let hosting = NSHostingView(rootView: PanelView(model: model))
         hosting.sizingOptions = [.intrinsicContentSize]
         panel.contentView = hosting
@@ -85,6 +91,8 @@ final class PanelController {
 /// takes keyboard focus without activating Solon.
 final class FloatingPanel: NSPanel {
     private let onDismiss: () -> Void
+    /// ⏎ pressed outside the search field. Returns whether it was used.
+    var onReturn: () -> Bool = { false }
 
     init(onDismiss: @escaping () -> Void) {
         self.onDismiss = onDismiss
@@ -107,6 +115,17 @@ final class FloatingPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Selectable text takes ⏎ for itself after the user clicks it, so neither the search field
+    /// nor the default button would get it.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)),
+            (firstResponder as? NSTextView)?.isFieldEditor != true, onReturn()
+        {
+            return
+        }
+        super.sendEvent(event)
+    }
 
     /// Esc.
     override func cancelOperation(_ sender: Any?) {
