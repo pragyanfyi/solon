@@ -196,6 +196,22 @@ private final class FakeKeys: CommandKeySending {
         #expect(keys.pressed.isEmpty)
     }
 
+    /// Accessibility reported the selection when the panel opened, but not any more.
+    @Test func aSelectionThatCannotBeReadAgainIsCopied() async throws {
+        accessibility.current = .unknown
+        setClipboard("mine")
+        var selected = "other"
+        keys.onPress = { key in if key == "c" { setClipboard(selected) } }
+        await #expect(throws: SelectionError.selectionChanged) {
+            try await editor().replaceSelection(with: "new", in: context(.text("old")))
+        }
+        #expect(keys.pressed == ["c"])
+        selected = "old"
+        try await editor().replaceSelection(with: "new", in: context(.text("old")))
+        #expect(keys.pressed == ["c", "c", "v"])
+        #expect(clipboard == "mine")
+    }
+
     @Test func anotherAppInFrontIsLeftAlone() async {
         await #expect(throws: SelectionError.targetChanged) {
             try await editor(frontmost: 7).replaceSelection(with: "new", in: context(.unknown))

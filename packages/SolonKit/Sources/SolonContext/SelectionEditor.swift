@@ -75,8 +75,12 @@ public final class SelectionEditor: SelectionReading {
             // The user may have changed the selection while an answer was being written.
             if let original = context.selectedText {
                 switch accessibility.selection(in: process) {
-                case .text(original), .unknown: break
+                case .text(original): break
                 case .text, .none: throw SelectionError.selectionChanged
+                case .unknown:
+                    // It could be read before, so do not replace it without looking.
+                    try await requireUnchanged(original)
+                    try requireInFront(process)
                 }
             } else if let copy = lastCopy, copy.context == context {
                 try await requireUnchanged(copy.text)
