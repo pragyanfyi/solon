@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .chatGPT: ChatGPTProvider(account: chatGPT) { [preferences] in
             preferences.model(for: .chatGPT)
         },
+        .claudeCode: ClaudeCodeProvider { [preferences] in preferences.model(for: .claudeCode) },
     ]
     private lazy var settings = makeSettings()
     private var toggleHotKey: HotKey?

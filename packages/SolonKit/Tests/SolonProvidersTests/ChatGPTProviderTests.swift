@@ -57,14 +57,3 @@ struct ChatGPTProviderTests {
         #expect(account.status == .ready(email: nil))
     }
 }
-
-struct LineSplitterTests {
-    @Test func keepsSeparatorsThatBelongToTheText() {
-        var splitter = LineSplitter()
-        var lines = Data("data: a\u{2028}b\u{85}c\r\n\ndata: d".utf8).compactMap {
-            splitter.add($0)
-        }
-        if let last = splitter.finish() { lines.append(last) }
-        #expect(lines == ["data: a\u{2028}b\u{85}c", "", "data: d"])
-    }
-}

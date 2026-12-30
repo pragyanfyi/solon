@@ -17,28 +17,6 @@ extension URL {
     }
 }
 
-/// Splits only at line feeds. `URLSession`'s own `lines` also splits at characters that may be
-/// part of the text inside an event, such as U+2028.
-struct LineSplitter {
-    private var line = Data()
-
-    mutating func add(_ byte: UInt8) -> String? {
-        guard byte == UInt8(ascii: "\n") else {
-            line.append(byte)
-            return nil
-        }
-        return take()
-    }
-
-    mutating func finish() -> String? { line.isEmpty ? nil : take() }
-
-    private mutating func take() -> String {
-        if line.last == UInt8(ascii: "\r") { line.removeLast() }
-        defer { line.removeAll(keepingCapacity: true) }
-        return String(decoding: line, as: UTF8.self)
-    }
-}
-
 /// Keeps no cookies or cache, and refuses redirects, which could carry a token elsewhere.
 final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionTaskDelegate {
     private let session: URLSession

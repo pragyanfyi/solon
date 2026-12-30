@@ -23,6 +23,9 @@ public final class AISettingsModel {
     public var showsPlanNotice = false
     public private(set) var tests: [AIConnection: TestResult] = [:]
     public private(set) var models: [AIConnection: [ModelOption]] = [:]
+    /// Tools found on this Mac, such as Claude Code. Missing while Solon is still asking.
+    public private(set) var tools: [AIConnection: InstalledToolStatus] = [:]
+    private var enabledTools: Set<AIConnection> = []
     private var availability: [AIConnection: ModelAvailability] = [:]
 
     public var connection: AIConnection {
@@ -62,6 +65,7 @@ public final class AISettingsModel {
     /// Updates everything that can change outside Settings. Call when it opens.
     public func refresh() {
         update()
+        checkTools()
         guard account.status == .notLoaded else { return loadModels() }
         Task {
             do { try await account.load() } catch { chatGPTMessage = error.localizedDescription }
@@ -73,6 +77,46 @@ public final class AISettingsModel {
     private func update() {
         chatGPT = account.status
         availability = providers.mapValues(\.availability)
+        enabledTools = Set(providers.keys.filter(preferences.isEnabled))
+    }
+
+    // MARK: Tools on this Mac
+
+    private func tool(_ connection: AIConnection) -> (any InstalledToolProvider)? {
+        providers[connection] as? any InstalledToolProvider
+    }
+
+    public func isInstalled(_ connection: AIConnection) -> Bool {
+        tool(connection) != nil && availability[connection]?.isAvailable == true
+    }
+
+    /// The user chose this tool. Finding it on the Mac is not enough.
+    public func isEnabled(_ connection: AIConnection) -> Bool {
+        tool(connection) == nil || enabledTools.contains(connection)
+    }
+
+    public func use(_ tool: AIConnection) {
+        preferences.setEnabled(true, for: tool)
+        update()
+        connection = tool
+    }
+
+    public func stopUsing(_ tool: AIConnection) {
+        preferences.setEnabled(false, for: tool)
+        tests[tool] = nil
+        // Back to the private default, not to another account.
+        if connection == tool { connection = .appleIntelligence }
+        update()
+    }
+
+    private func checkTools() {
+        for connection in providers.keys {
+            guard let tool = tool(connection), tool.availability.isAvailable else { continue }
+            Task {
+                // Without an answer, the row still offers Test, which explains the problem.
+                tools[connection] = try? await tool.status()
+            }
+        }
     }
 
     // MARK: Connections
@@ -90,7 +134,7 @@ public final class AISettingsModel {
     /// connected, so that the picker never shows something else than what Solon does.
     public var choices: [AIConnection] {
         AIConnection.allCases.filter {
-            $0 == connection || availability[$0]?.isAvailable == true
+            $0 == connection || (availability[$0]?.isAvailable == true && isEnabled($0))
         }
     }
 

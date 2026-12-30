@@ -4,6 +4,7 @@ import Foundation
 public enum AIConnection: String, Sendable, CaseIterable, Identifiable {
     case appleIntelligence = "apple-intelligence"
     case chatGPT = "chatgpt"
+    case claudeCode = "claude-code"
 
     public var id: String { rawValue }
 }
@@ -35,6 +36,15 @@ public final class AIPreferences: Sendable {
 
     public func setModel(_ model: String?, for connection: AIConnection) {
         defaults.set(model, forKey: "ai.model.\(connection.rawValue)")
+    }
+
+    /// Whether the user chose to use a tool that Solon found on this Mac.
+    public func isEnabled(_ tool: AIConnection) -> Bool {
+        defaults.bool(forKey: "ai.enabled.\(tool.rawValue)")
+    }
+
+    public func setEnabled(_ isEnabled: Bool, for tool: AIConnection) {
+        defaults.set(isEnabled, forKey: "ai.enabled.\(tool.rawValue)")
     }
 
     /// The user was told that requests use their ChatGPT plan.
