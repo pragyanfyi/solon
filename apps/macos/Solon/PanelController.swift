@@ -105,7 +105,7 @@ final class PanelController {
             Task { await self.model.submitAlternative() }
         }
         panel.onReturn = { [weak self] in
-            guard let self, model.proposal != nil else { return false }
+            guard let self, model.proposal != nil || model.confirmation != nil else { return false }
             Task { await self.model.submit() }
             return true
         }

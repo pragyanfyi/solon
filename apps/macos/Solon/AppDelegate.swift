@@ -24,9 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .claudeKey: ClaudeAPIProvider { [preferences] in preferences.model(for: .claudeKey) },
     ]
     private let windows = WindowMover()
+    private lazy var capabilities = CapabilityRegistry.builtIn(windows: windows)
     private lazy var commands = CommandLibrary(
         folder: URL.applicationSupportDirectory.appending(path: "Solon/Recipes"),
-        capabilities: .builtIn(windows: windows), runner: PlanRunner(selection: selection))
+        capabilities: capabilities, runner: PlanRunner(selection: selection))
     private var builtIn: [any Action] = []
     private var commandHotKeys: [HotKey] = []
     private lazy var settings = makeSettings()
@@ -34,14 +35,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         selection.yieldFocus = { [weak self] in self?.panel.yieldFocus() }
+        let provider = ChosenProvider(preferences: preferences, providers: providers)
+        let make = MakeCommandAction(capabilities: capabilities, provider: provider) {
+            [commands] in _ = try await commands.add($0)
+        }
         builtIn =
             ApplicationCatalog().applications() + MoveWindowAction.all(windows: windows)
-            + [UppercaseSelectionAction(selection: selection)]
+            + [UppercaseSelectionAction(selection: selection), make]
         model.registry = ActionRegistry(builtIn)
         commands.onChange = { [weak self] in self?.useCommands() }
         loadCommands()
-        let provider = ChosenProvider(preferences: preferences, providers: providers)
         model.fallbacks = [
+            .init(make, isExactly: MakeCommandAction.isDescription),
             .init(
                 RewriteSelectionAction(selection: selection, provider: provider),
                 needsSelection: true),
@@ -141,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
         case .replaceSelection(let text):
             replaceSelection(with: text, in: model.context)
-        case .proposedReplacement, .answer, .message, .text:
+        case .proposedReplacement, .answer, .review, .message, .text:
             // The model shows it. Reading the selection may have hidden the panel.
             panel.reveal()
         }

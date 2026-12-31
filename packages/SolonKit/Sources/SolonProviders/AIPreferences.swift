@@ -85,3 +85,13 @@ public struct ChosenProvider: ModelProvider {
         return current.stream(request)
     }
 }
+
+extension ChosenProvider: StructuredModelProvider {
+    /// Services that cannot enforce a shape get the plain request, so its prompt has to describe
+    /// the reply as well.
+    public func stream(
+        _ request: ModelRequest, shape: ReplyShape
+    ) -> AsyncThrowingStream<String, any Error> {
+        (current as? any StructuredModelProvider)?.stream(request, shape: shape) ?? stream(request)
+    }
+}

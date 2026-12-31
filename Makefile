@@ -3,7 +3,7 @@ PACKAGE      := packages/SolonKit
 PROJECT_DIR  := apps/macos
 PROJECT      := $(PROJECT_DIR)/Solon.xcodeproj
 DERIVED_DATA := build/DerivedData
-SWIFT_DIRS   := $(PACKAGE) $(PROJECT_DIR)/Solon
+SWIFT_DIRS   := $(PACKAGE) $(PROJECT_DIR)/Solon tools
 # The command that runs Swift for lint. CI runs it in a Linux container.
 LINT_SWIFT   ?= swift
 # Extra xcodebuild settings, e.g. CODE_SIGNING_ALLOWED=NO in CI.
