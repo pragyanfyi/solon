@@ -87,6 +87,10 @@ public final class PanelModel {
     public var fallbacks: [Fallback] = [] {
         didSet { refresh() }
     }
+    /// Answers a query at once, such as a calculation. What it returns comes first. Called for
+    /// every keystroke, so it must be quick.
+    @ObservationIgnored public var instant: (String) -> (any Action)? = { _ in nil }
+    private var instantAction: (any Action)?
     /// Searched while the user types, after a short pause.
     @ObservationIgnored public var source: (any ActionSource)?
     public private(set) var context: ContextSnapshot = .empty
@@ -340,7 +344,8 @@ public final class PanelModel {
     }
 
     private func action(for id: ActionID) -> (any Action)? {
-        registry.action(for: id) ?? found.first { $0.id == id }
+        if let instantAction, instantAction.id == id { return instantAction }
+        return registry.action(for: id) ?? found.first { $0.id == id }
             ?? fallbacks.first { $0.action.id == id }?.action
     }
 
@@ -382,6 +387,7 @@ public final class PanelModel {
             ? rows[selectedIndex].id : nil
         var actions = registry.search(query)
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        instantAction = text.isEmpty ? nil : instant(text)
         if !text.isEmpty {
             if !found.isEmpty {
                 // A few letters spread over the name of an app say less than the name of a file.
@@ -397,7 +403,12 @@ public final class PanelModel {
             let exact = fallbacks.filter { $0.isExactly?(text) == true }.map(\.action)
             // An action can be both a match and a fallback, but has only one row.
             var seen: Set<ActionID> = []
-            actions = (exact + actions).filter { seen.insert($0.id).inserted }
+            // A command called "24/7" or a file called "1920x1080" is what the user means.
+            let named =
+                instantAction == nil
+                ? [] : actions.filter { $0.title.localizedCaseInsensitiveContains(text) }
+            let first = named + (instantAction.map { [$0] } ?? [])
+            actions = (first + exact + actions).filter { seen.insert($0.id).inserted }
         }
         rows = actions.map {
             Row(

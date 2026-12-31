@@ -237,3 +237,37 @@ private struct LimitedAction: Action {
     model.report("Something else")
     #expect(model.statusLink == nil)
 }
+
+private struct InstantAction: Action {
+    let id: ActionID = "instant"
+    let title: String
+    func perform(_ invocation: ActionInvocation) async throws -> ActionResult { .message(title) }
+}
+
+@MainActor
+@Test func anInstantAnswerComesFirstAndFollowsTheQuery() async {
+    let model = PanelModel()
+    model.fallbacks = [.init(InstantAction(title: "Fallback"))]
+    model.instant = { $0.hasPrefix("1+") ? InstantAction(title: "= \($0)") : nil }
+
+    model.query = "1+1"
+    #expect(model.rows.map(\.title) == ["= 1+1"])
+    model.query = "1+12"
+    #expect(model.rows.first?.title == "= 1+12")
+    await model.runSelected()
+    #expect(model.status == "= 1+12")
+
+    model.query = "notes"
+    #expect(model.rows.map(\.title) == ["Fallback"])
+    model.query = ""
+    #expect(model.rows.isEmpty)
+}
+
+@MainActor
+@Test func aNameThatLooksLikeACalculationComesBeforeIt() {
+    let model = PanelModel(registry: ActionRegistry([InstantAction(title: "Open 24/7")]))
+    model.instant = { _ in LimitedAction() }
+    model.query = "24/7"
+    #expect(model.rows.first?.title == "Open 24/7")
+    #expect(model.rows.count == 2)
+}

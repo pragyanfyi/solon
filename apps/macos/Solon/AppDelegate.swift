@@ -57,10 +57,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(AskAction(provider: provider)),
         ]
         model.source = FileSource(preferences: files)
-        model.onCopy = { text in
+        let copy: @MainActor @Sendable (String) -> Void = { text in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
+        model.onCopy = copy
+        model.instant = { CalculateAction($0, copy: copy) }
         model.onResult = { [weak self] result in self?.handle(result) }
         model.onFailure = { [weak self] _ in
             // The model already shows the message. Solon may have hidden the panel.
