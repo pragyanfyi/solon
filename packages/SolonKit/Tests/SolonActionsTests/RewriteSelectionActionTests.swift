@@ -78,3 +78,40 @@ struct RewriteSelectionActionTests {
         }
     }
 }
+
+struct AskActionTests {
+    private let provider = StubProvider(["Yes."])
+
+    @Test func theSelectionIsSentOnlyWhenAskingAboutIt() async throws {
+        let invocation = ActionInvocation(
+            query: "Is it polite?", context: ContextSnapshot(selection: .text("Hello there.")))
+        let plain = AskAction(provider: provider)
+        let about = AskAction(provider: provider, selection: FixedSelection())
+        #expect(plain.id != about.id)
+        #expect(plain.title == "Ask Stub")
+
+        guard case .answer = try await plain.perform(invocation),
+            case .answer = try await about.perform(invocation)
+        else {
+            Issue.record("Expected answers")
+            return
+        }
+        let prompts = provider.requests.withLock { $0.map(\.prompt) }
+        #expect(prompts.first == "Is it polite?")
+        #expect(prompts.last?.contains("Hello there.") == true)
+        #expect(prompts.last?.hasSuffix("Is it polite?") == true)
+    }
+
+    @Test func nothingIsSentWithoutAModelOrASelection() async {
+        let off = StubProvider([], availability: .unavailable(reason: "Turn it on"))
+        let invocation = ActionInvocation(query: "Why?", context: .empty)
+        await #expect(throws: ModelError.unavailable(reason: "Turn it on")) {
+            try await AskAction(provider: off).perform(invocation)
+        }
+        await #expect(throws: SelectionError.nothingSelected) {
+            try await AskAction(provider: provider, selection: FixedSelection(text: " \n"))
+                .perform(invocation)
+        }
+        #expect(provider.requests.withLock { $0.isEmpty })
+    }
+}

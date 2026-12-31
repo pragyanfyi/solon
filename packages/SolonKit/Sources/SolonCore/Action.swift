@@ -94,4 +94,6 @@ public enum ActionResult: Sendable {
     /// Show text as it is written, and replace the selection only if the user accepts it.
     /// Each element is the full text so far.
     case proposedReplacement(AsyncThrowingStream<String, any Error>)
+    /// Show an answer as it is written. Each element is the full text so far.
+    case answer(AsyncThrowingStream<String, any Error>)
 }

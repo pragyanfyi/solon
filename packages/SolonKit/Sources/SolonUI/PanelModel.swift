@@ -13,12 +13,28 @@ public final class PanelModel {
         public let subtitle: String?
     }
 
-    /// Text a model wrote to replace the selection. Nothing changes until it is accepted.
+    /// Text shown in the panel, usually while a model writes it. Nothing happens with it until
+    /// the user accepts it.
     public struct Proposal: Equatable {
+        /// What accepting does.
+        public enum Purpose: Sendable { case replaceSelection, copy }
+
+        public let purpose: Purpose
         public fileprivate(set) var text = ""
         public fileprivate(set) var isFinished = false
         /// The user accepted it and it is being put in place.
         public fileprivate(set) var isAccepted = false
+    }
+
+    public struct Fallback {
+        let action: any Action
+        let needsSelection: Bool
+
+        /// - Parameter needsSelection: hides the action when nothing is selected.
+        public init(_ action: any Action, needsSelection: Bool = false) {
+            self.action = action
+            self.needsSelection = needsSelection
+        }
     }
 
     /// A destructive action that waits for the user's confirmation.
@@ -53,9 +69,9 @@ public final class PanelModel {
     public var registry: ActionRegistry {
         didSet { refresh() }
     }
-    /// Offered after the matches for any query, such as an action that takes what was typed
-    /// as an instruction.
-    public var fallback: (any Action)? {
+    /// Offered after the matches for any query, because they take what was typed as an
+    /// instruction or a question. They come first when it is clearly a question.
+    public var fallbacks: [Fallback] = [] {
         didSet { refresh() }
     }
     public private(set) var context: ContextSnapshot = .empty
@@ -69,6 +85,9 @@ public final class PanelModel {
 
     /// Called after an action runs, with what it returned.
     public var onResult: (ActionResult) -> Void = { _ in }
+
+    /// Copies an answer the user accepted. Set by the app.
+    public var onCopy: (String) -> Void = { _ in }
 
     /// Called when an action fails, with the message to show. The action may have hidden
     /// the panel by then.
@@ -133,7 +152,12 @@ public final class PanelModel {
         guard proposal.isFinished, !proposal.isAccepted else { return }
         self.proposal?.isAccepted = true
         clearStatus()
-        onResult(.replaceSelection(proposal.text))
+        switch proposal.purpose {
+        case .replaceSelection: onResult(.replaceSelection(proposal.text))
+        case .copy:
+            onCopy(proposal.text)
+            onResult(.dismiss)
+        }
     }
 
     /// Runs the selected action, or asks the user first if it is destructive.
@@ -174,10 +198,21 @@ public final class PanelModel {
         do {
             let result = try await action.perform(invocation)
             guard started == session else { return }
-            if case .proposedReplacement(let stream) = result {
-                // The instruction was edited meanwhile, so this answers the old one.
+            switch result {
+            case .proposedReplacement, .answer, .text:
+                // The query was edited meanwhile, so this answers the old one.
                 guard query == invocation.query else { return onOutdated() }
-                follow(stream, from: action)
+            case .dismiss, .message, .replaceSelection: break
+            }
+            switch result {
+            case .proposedReplacement(let stream):
+                follow(stream, for: .replaceSelection, from: action)
+            case .answer(let stream): follow(stream, for: .copy, from: action)
+            case .text(let text):
+                cancelProposal()
+                proposal = Proposal(purpose: .copy, text: text, isFinished: true)
+            case .message(let message): status = message
+            case .dismiss, .replaceSelection: break
             }
             onResult(result)
         } catch {
@@ -187,10 +222,11 @@ public final class PanelModel {
     }
 
     private func follow(
-        _ stream: AsyncThrowingStream<String, any Error>, from action: any Action
+        _ stream: AsyncThrowingStream<String, any Error>, for purpose: Proposal.Purpose,
+        from action: any Action
     ) {
         cancelProposal()
-        proposal = Proposal()
+        proposal = Proposal(purpose: purpose)
         proposalTask = Task { [weak self] in
             do {
                 for try await text in stream {
@@ -199,10 +235,16 @@ public final class PanelModel {
                 }
                 guard !Task.isCancelled else { return }
                 self?.proposal?.isFinished = true
+                if self?.proposal?.text.isEmpty == true { throw ModelError.emptyReply }
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.cancelProposal()
-                self?.fail(action, with: error)
+                guard !Task.isCancelled, let self else { return }
+                // Part of an answer is still useful. Part of a rewrite would lose text.
+                if purpose == .copy, proposal?.text.isEmpty == false {
+                    proposal?.isFinished = true
+                } else {
+                    cancelProposal()
+                }
+                fail(action, with: error)
             }
         }
     }
@@ -220,14 +262,16 @@ public final class PanelModel {
     }
 
     private func action(for id: ActionID) -> (any Action)? {
-        registry.action(for: id) ?? (fallback?.id == id ? fallback : nil)
+        registry.action(for: id) ?? fallbacks.first { $0.action.id == id }?.action
     }
 
     private func refresh() {
         var actions = registry.search(query)
-        if let fallback, query.contains(where: { !$0.isWhitespace }) {
-            // With nothing selected it cannot work, so offer it only when it is all there is.
-            if context.selection != .none || actions.isEmpty { actions.append(fallback) }
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            let offered = fallbacks.filter { !$0.needsSelection || context.selection != .none }
+                .map(\.action)
+            actions = text.hasSuffix("?") ? offered.reversed() + actions : actions + offered
         }
         rows = actions.map {
             Row(id: $0.id, title: $0.title, subtitle: $0.subtitle)
