@@ -52,8 +52,9 @@ public final class SettingsWindowController: NSWindowController {
         guard let window else { return }
         if !window.isVisible { window.center() }
         ai.refresh()
-        // Solon has no Dock icon, so nothing else would bring it to the front.
-        NSApp.activate()
+        // Solon has no Dock icon, so nothing else would bring it to the front. Plain `activate()`
+        // is only a request, and macOS refuses it when Settings is opened from the panel.
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
