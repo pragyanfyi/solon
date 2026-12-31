@@ -24,7 +24,7 @@ Commands you make are saved as recipes: plain lists of steps you can read and ed
 - **Fast first.** The panel should appear in under 100 ms. AI never blocks typing.
 - **Local first.** Find, Do and saved commands work offline. AI is optional.
 - **Private by default.** No telemetry. Keys live in the macOS Keychain.
-- **Preview before anything destructive.** Risky actions wait for you to press ⏎.
+- **Preview before anything destructive.** Risky actions show what they will do and wait for ⌘⏎.
 
 ## AI, without a bill
 
