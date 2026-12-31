@@ -100,18 +100,12 @@ struct AISettingsView: View {
     }
 
     private var chatGPTMenu: some View {
-        Menu {
+        OptionsMenu(name: "ChatGPT") {
             Link("Manage Usage", destination: ChatGPTAccount.usageURL)
             Divider()
             Button("Use Another Account…") { model.signIn(useAnotherAccount: true) }
             if model.chatGPT != .signedOut { Button("Sign Out") { model.signOut() } }
-        } label: {
-            Image(systemName: "ellipsis")
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .accessibilityLabel("ChatGPT options")
     }
 
     // MARK: On this Mac
@@ -130,7 +124,57 @@ struct AISettingsView: View {
                     TestButton(connection: .appleIntelligence, model: model)
                 }
             }
+            if model.isInstalled(.claudeCode) {
+                toolRow(
+                    .claudeCode, symbol: "terminal",
+                    detail: "Uses your Claude Code sign-in and its limits",
+                    signIn: "Not signed in. Run “claude auth login” in Terminal.")
+            }
         }
+    }
+}
+
+extension AISettingsView {
+    /// A command-line tool that is installed on this Mac.
+    fileprivate func toolRow(
+        _ tool: AIConnection, symbol: String, detail: String, signIn: String
+    ) -> some View {
+        ConnectionRow(
+            title: model.name(of: tool),
+            detail: model.tools[tool] == .signedOut ? signIn : detail,
+            result: model.tests[tool]
+        ) {
+            Image(systemName: symbol).resizable().scaledToFit().padding(4)
+        } controls: {
+            if model.tools[tool] == .signedOut {
+                Button("Check Again") { model.refresh() }
+            } else if model.isEnabled(tool) {
+                TestButton(connection: tool, model: model)
+                OptionsMenu(name: model.name(of: tool)) {
+                    Button("Stop Using \(model.name(of: tool))") { model.stopUsing(tool) }
+                }
+            } else {
+                Button("Use \(model.name(of: tool))") { model.use(tool) }
+            }
+        }
+    }
+}
+
+/// The less common choices of a connection.
+private struct OptionsMenu<Items: View>: View {
+    let name: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("\(name) options")
     }
 }
 

@@ -50,3 +50,18 @@ public protocol ModelListing: Sendable {
     /// The models the user can choose, best first.
     func models() async throws -> [ModelOption]
 }
+
+/// A provider that runs a command-line tool the user installed and signed in to themselves.
+/// Solon uses it only after the user turned it on in Settings.
+public protocol InstalledToolProvider: ModelProvider {
+    /// Asks the tool whether it is signed in. Can take seconds.
+    func status() async throws -> InstalledToolStatus
+}
+
+/// What Settings shows about an installed tool.
+public enum InstalledToolStatus: Sendable, Equatable {
+    case notInstalled
+    case signedOut
+    /// `authMethod` is the tool's own name for it, such as `claude.ai` or `api_key`.
+    case ready(authMethod: String?)
+}

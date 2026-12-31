@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-31
 - Extends: ADR 0004 (model provider tiers). All of its rules stay in force.
-- Implementation: ChatGPT sign-in is built. Claude Code, API keys and Codex are planned, in that order.
+- Implementation: ChatGPT sign-in and Claude Code are built. API keys and Codex are planned, in that order.
 
 ## Context
 
@@ -39,7 +39,9 @@ All of them are `ModelProvider`s, without new packages.
 
 ### Claude Code
 
-- Solon has no "Sign in with Claude" button, and never reads Claude's credentials.
+- Solon has no "Sign in with Claude" button, and never reads Claude's credentials. To show whether it is signed in, it runs `claude auth status` and keeps only that answer.
+- It appears in Settings only if it is installed, and is used only after the user presses "Use Claude Code".
+- The CLI runs without tools, MCP servers, the user's settings or `CLAUDE.md`, in an empty folder. Solon stops if the CLI reports that any tool is available. Prompts go through standard input, because other processes can read a command line.
 - **Open question.** Anthropic says developers may not "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users". It also says this does not prevent "an end user from signing in to the unmodified Claude Code binary with their own Claude subscription" ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), read 2026-12-31). It is not clear to us which applies when Solon starts the user's own CLI. **We must ask Anthropic before a public release that includes this connection.**
 
 ## Alternatives considered

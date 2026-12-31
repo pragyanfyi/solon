@@ -34,7 +34,7 @@ Solon never pays for your AI and never sees it. It uses what you already have:
 2. **ChatGPT**, by signing in, or **Claude Code or Codex**, if installed, with your existing sign-in.
 3. **Your own API key** (Claude, OpenAI), stored in the Keychain.
 
-You choose which one answers in Settings → AI, and Solon never switches by itself. Apple Intelligence and ChatGPT work today; the others are planned.
+You choose which one answers in Settings → AI, and Solon never switches by itself. Apple Intelligence, ChatGPT and Claude Code work today; the others are planned.
 
 ## Requirements
 
