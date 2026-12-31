@@ -19,8 +19,8 @@ public final class CommandLibrary {
     public private(set) var commands: [Command] = []
     /// Files in the folder that are not commands Solon can read.
     public private(set) var unreadable: [RecipeStore.Problem] = []
-    /// Shortcuts that macOS refused, usually because another app has them. Set by the app.
-    public var refusedHotkeys: Set<HotkeyCombination> = []
+    /// Commands whose shortcut could not be registered. Set by the app.
+    public var withoutHotkey: Set<StoredRecipe.ID> = []
 
     /// Ready to run, for the panel.
     @ObservationIgnored public private(set) var actions: [RecipeAction] = []
@@ -61,6 +61,16 @@ public final class CommandLibrary {
                 hotkey: stored.recipe.hotkey, problem: problem)
         }
         onChange()
+    }
+
+    /// Why a command's shortcut does not work, or nil if it does.
+    func hotkeyProblem(of command: Command) -> String? {
+        guard let hotkey = command.hotkey, withoutHotkey.contains(command.id) else { return nil }
+        // Two files can name the same shortcut, for example after copying one.
+        if let other = commands.first(where: { $0.hotkey == hotkey && $0.id != command.id }) {
+            return "\(hotkey.symbols) already runs “\(other.name)”."
+        }
+        return "\(hotkey.symbols) is not available. Solon or another app already uses it."
     }
 
     public func action(for id: StoredRecipe.ID) -> RecipeAction? {

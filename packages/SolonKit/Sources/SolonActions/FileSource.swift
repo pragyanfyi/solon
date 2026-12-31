@@ -48,13 +48,18 @@ public struct FileSource: ActionSource {
         AsyncStream { continuation in
             guard preferences.isEnabled else { return continuation.finish() }
             let task = Task {
+                var earlier: [FileSearchResult] = []
                 for folders in Self.stages(preferences.folders, home: FileSearch.homeFolder) {
                     // Searching stops with an error when the query changes, or without one
                     // file if Spotlight is off. Neither is worth interrupting the user.
                     guard
                         let files = try? await search.search(query, in: folders, limit: limit)
                     else { break }
-                    continuation.yield(files.map { OpenFileAction(url: $0.url, name: $0.name) })
+                    // A search of the whole home folder can miss a file that was already shown,
+                    // and the user may be about to open it.
+                    let missed = earlier.filter { old in !files.contains { $0.url == old.url } }
+                    earlier = files + missed
+                    continuation.yield(earlier.map { OpenFileAction(url: $0.url, name: $0.name) })
                 }
                 continuation.finish()
             }

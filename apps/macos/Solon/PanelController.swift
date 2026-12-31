@@ -97,7 +97,8 @@ final class PanelController {
         let panel = FloatingPanel(onDismiss: { [weak self] in
             // Hiding the panel also takes key focus from it, which is not the user leaving.
             guard let self, !hasYieldedFocus else { return }
-            hide()
+            model.loseFocus()
+            panel.orderOut(nil)
         })
         panel.onSettings = { [weak self] in self?.openSettings() }
         panel.onCommandReturn = { [weak self] in

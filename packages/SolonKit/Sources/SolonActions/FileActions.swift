@@ -29,9 +29,20 @@ public struct OpenFileAction: Action {
             confirmTitle: "Run")
     }
 
-    /// Whether opening a file runs it. Scripts usually open in an editor, but not if the user
-    /// chose a terminal for them.
+    /// Whether opening a file runs it. When that is not clear the answer is yes, because asking
+    /// once too often is better than running something by accident.
     static func isProgram(_ url: URL) -> Bool {
+        // Opening a link or an alias opens what it points to, whatever its own name says.
+        let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isAliasFileKey])
+        if values?.isSymbolicLink == true || values?.isAliasFile == true {
+            guard
+                let target = try? URL(
+                    resolvingAliasFileAt: url.resolvingSymlinksInPath(),
+                    options: [.withoutUI, .withoutMounting]),
+                target.path != url.path
+            else { return true }
+            return isProgram(target)
+        }
         let runnable: Set = ["app", "command", "tool", "terminal", "jar", "workflow", "action"]
         // Links can point to a program, or to a file on another computer.
         let links: Set = ["fileloc", "inetloc"]
@@ -39,14 +50,26 @@ public struct OpenFileAction: Action {
         if runnable.contains(fileExtension) || links.contains(fileExtension) { return true }
         let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
         if type?.conforms(to: .unixExecutable) == true { return true }
-        let app = NSWorkspace.shared.urlForApplication(toOpen: url).flatMap(Bundle.init)
-        return app?.bundleIdentifier.map(terminals.contains) ?? false
+        let app =
+            NSWorkspace.shared.urlForApplication(toOpen: url).flatMap(Bundle.init)?
+            .bundleIdentifier ?? ""
+        if launchers.contains(app) { return true }
+        // Many apps can run scripts, so only those known to show them count as safe.
+        return type?.conforms(to: .script) == true && !editors.contains { app.hasPrefix($0) }
     }
 
-    private static let terminals: Set = [
+    private static let editors = [
+        "com.apple.TextEdit", "com.apple.dt.Xcode", "com.apple.ScriptEditor", "dev.zed.",
+        "com.microsoft.VSCode", "com.vscodium", "com.sublimetext.", "com.jetbrains.",
+        "com.barebones.bbedit", "com.panic.Nova", "com.coteditor.", "com.todesktop.",
+        "com.macromates.", "org.vim.MacVim",
+    ]
+    /// Terminals, and apps that run what they open.
+    private static let launchers: Set = [
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty",
         "net.kovidgoyal.kitty", "dev.warp.Warp-Stable", "org.alacritty",
-        "com.github.wez.wezterm", "com.apple.JavaLauncher",
+        "com.github.wez.wezterm", "co.zeit.hyper", "com.apple.JavaLauncher",
+        "org.python.PythonLauncher",
     ]
 
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {

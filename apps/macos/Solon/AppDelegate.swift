@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import SolonActions
 import SolonContext
 import SolonCore
@@ -28,17 +27,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var commands = CommandLibrary(
         folder: URL.applicationSupportDirectory.appending(path: "Solon/Recipes"),
         capabilities: capabilities, runner: PlanRunner(selection: selection))
+    private lazy var provider = ChosenProvider(preferences: preferences, providers: providers)
+    private lazy var make = MakeCommandAction(capabilities: capabilities, provider: provider) {
+        [commands] in _ = try await commands.add($0)
+    }
     private var builtIn: [any Action] = []
     private var commandHotKeys: [HotKey] = []
     private lazy var settings = makeSettings()
     private var toggleHotKey: HotKey?
 
+    private let general = GeneralSettingsModel()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         selection.yieldFocus = { [weak self] in self?.panel.yieldFocus() }
-        let provider = ChosenProvider(preferences: preferences, providers: providers)
-        let make = MakeCommandAction(capabilities: capabilities, provider: provider) {
-            [commands] in _ = try await commands.add($0)
-        }
+
         builtIn =
             ApplicationCatalog().applications() + MoveWindowAction.all(windows: windows)
             + [UppercaseSelectionAction(selection: selection), make]
@@ -66,13 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onConfirmationNeeded = { [weak self] in self?.panel.reveal() }
         model.onOutdated = { [weak self] in self?.panel.reveal() }
 
-        // ⌥Space by default. Configurable hotkeys arrive with Make mode.
-        toggleHotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) {
-            [weak self] in self?.togglePanel()
-        }
-        if toggleHotKey == nil {
-            NSLog("Solon: could not register ⌥Space; another app may already use it.")
-        }
+        general.register = { [weak self] in self?.registerPanelHotKey($0) ?? false }
+        general.start()
 
         // Build the panel now so the first show is as fast as later ones.
         panel.prewarm()
@@ -90,6 +87,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Keeps the last shortcut if macOS refuses the new one.
+    private func registerPanelHotKey(_ hotkey: HotkeyCombination) -> Bool {
+        guard let new = HotKey(hotkey, action: { [weak self] in self?.togglePanel() }) else {
+            NSLog("Solon: could not register the shortcut; another app may already use it.")
+            return false
+        }
+        toggleHotKey = new
+        return true
+    }
+
+    /// While the user records a shortcut, so that pressing one of Solon's records it too.
+    private func setShortcutsPaused(_ isPaused: Bool) {
+        if isPaused {
+            toggleHotKey = nil
+            commandHotKeys = []
+        } else {
+            general.start()
+            useCommands()
+        }
+    }
+
     private func loadCommands() {
         Task {
             do { try await commands.load() } catch {
@@ -103,17 +121,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.registry = ActionRegistry(commands.actions + builtIn)
         // Frees the old shortcuts first, or the same ones could not be registered again.
         commandHotKeys = []
-        var refused: Set<HotkeyCombination> = []
+        var refused: Set<StoredRecipe.ID> = []
         for command in commands.commands {
             guard let hotkey = command.hotkey, let action = commands.action(for: command.id)
             else { continue }
             if let key = HotKey(hotkey, action: { [weak self] in self?.run(action) }) {
                 commandHotKeys.append(key)
             } else {
-                refused.insert(hotkey)
+                refused.insert(command.id)
             }
         }
-        commands.refusedHotkeys = refused
+        commands.withoutHotkey = refused
     }
 
     private func run(_ action: any Action) {
@@ -131,7 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: preferences, account: chatGPT, providers: providers)
         ai.openURL = { NSWorkspace.shared.open($0) }
         ai.returnToSettings = { [weak self] in self?.settings.show() }
-        return SettingsWindowController(ai: ai)
+        return SettingsWindowController(
+            general: general, ai: ai, commands: commands, make: make, files: files
+        ) { [weak self] in self?.setShortcutsPaused($0) }
     }
 
     func togglePanel() {

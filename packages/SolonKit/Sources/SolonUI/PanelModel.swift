@@ -101,6 +101,9 @@ public final class PanelModel {
     private var session = 0
     /// The session an action is running for, so ⏎ pressed twice runs it once.
     private var runningSession: Int?
+    private var isRunningCommand = false
+    /// The session of a command that took the keyboard from the panel by opening an app.
+    private var leftBehind: Int?
     /// An action has been running long enough that the user should see it.
     public private(set) var isBusy = false
 
@@ -143,8 +146,20 @@ public final class PanelModel {
         confirmation = nil
         searchTask?.cancel()
         isBusy = false
+        leftBehind = nil
         session += 1
     }
+
+    /// The panel lost the keyboard. Usually the user went elsewhere, but a saved command also
+    /// causes it when it opens an app, and must still be able to say that a later step failed.
+    public func loseFocus() {
+        let running = runningSession == session && isRunningCommand ? session : nil
+        dismiss()
+        leftBehind = running
+    }
+
+    /// Whether what an action did still concerns the user.
+    private func isCurrent(_ started: Int) -> Bool { started == session || started == leftBehind }
 
     /// Shows a short message under the results. An accepted proposal can be tried again.
     public func report(_ message: String) {
@@ -240,9 +255,10 @@ public final class PanelModel {
         guard runningSession != session else { return }
         let started = session
         runningSession = started
+        isRunningCommand = action is RecipeAction
         let progress = Task {
             try await Task.sleep(for: .milliseconds(300))
-            isBusy = true
+            if started == session { isBusy = true }
         }
         defer {
             progress.cancel()
@@ -255,7 +271,7 @@ public final class PanelModel {
 
         do {
             let result = try await action.perform(invocation)
-            guard started == session else { return }
+            guard isCurrent(started) else { return }
             switch result {
             case .proposedReplacement, .answer, .text, .review:
                 // The query was edited meanwhile, so this answers the old one.
@@ -278,7 +294,7 @@ public final class PanelModel {
             }
             onResult(result)
         } catch {
-            guard started == session else { return }
+            guard isCurrent(started) else { return }
             fail(action, with: error)
         }
     }

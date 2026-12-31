@@ -21,12 +21,13 @@ let package = Package(
         // Built-in actions: open apps, change selected text, and later windows and files.
         .target(name: "SolonActions", dependencies: ["SolonCore", "SolonProviders"]),
         // SwiftUI views and view models for the panel and Settings.
-        .target(name: "SolonUI", dependencies: ["SolonCore", "SolonProviders"]),
+        .target(name: "SolonUI", dependencies: ["SolonCore", "SolonProviders", "SolonActions"]),
         .testTarget(name: "SolonCoreTests", dependencies: ["SolonCore"]),
         .testTarget(name: "SolonContextTests", dependencies: ["SolonContext", "SolonCore"]),
         .testTarget(name: "SolonProvidersTests", dependencies: ["SolonProviders"]),
         .testTarget(
-            name: "SolonUITests", dependencies: ["SolonUI", "SolonCore", "SolonProviders"]),
+            name: "SolonUITests",
+            dependencies: ["SolonUI", "SolonCore", "SolonProviders", "SolonActions"]),
         .testTarget(
             name: "SolonActionsTests",
             dependencies: ["SolonActions", "SolonCore", "SolonProviders"]),

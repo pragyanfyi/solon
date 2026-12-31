@@ -29,6 +29,16 @@ private final class StubIndex: FileIndex {
     }
 }
 
+/// Finds other files in the second search than in the first.
+private final class StagedIndex: FileIndex {
+    private let answers: Mutex<[[String]]>
+    init(first: [String], then second: [String]) { answers = Mutex([first, second]) }
+    func paths(matching predicate: String, in folders: [URL]) async throws -> [String] {
+        answers.withLock { $0.isEmpty ? [] : $0.removeFirst() }
+    }
+    func details(for path: String) -> FileDetails? { FileDetails() }
+}
+
 /// Never answers, like Spotlight while it is still searching.
 private struct StuckIndex: FileIndex {
     func paths(matching predicate: String, in folders: [URL]) async throws -> [String] {
@@ -285,6 +295,36 @@ struct FileSafetyTests {
     func documentsOpenAtOnceEvenIfMarkedExecutable(_ name: String) throws {
         // Files from a USB drive are all marked executable.
         #expect(OpenFileAction(url: try file(name, executable: true)).risk == .safe)
+    }
+
+    @Test func aLinkIsAsDangerousAsWhatItPointsTo() throws {
+        let script = try file("run.command", executable: true)
+        let text = try file("notes.txt")
+        for (target, risk) in [(script, RiskLevel.destructive), (text, .safe)] {
+            let link = target.deletingLastPathComponent().appending(path: "link")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+            #expect(OpenFileAction(url: link).risk == risk)
+
+            let alias = target.deletingLastPathComponent().appending(path: "alias")
+            let data = try target.bookmarkData(options: .suitableForBookmarkFile)
+            try URL.writeBookmarkData(data, to: alias)
+            #expect(OpenFileAction(url: alias).risk == risk)
+        }
+    }
+
+    @Test func aFileAlreadyShownStaysWhenTheWholeHomeFolderIsSearched() async {
+        let preferences = FilePreferences(
+            defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)") ?? .init())
+        preferences.isEnabled = true
+        let home = FileSearch.homeFolder
+        let index = StagedIndex(
+            first: [home.appending(path: "Documents/readme-taxes.txt").path],
+            then: [home.appending(path: "Code/readme.md").path])
+        let source = FileSource(
+            preferences: preferences, search: FileSearch(index: index, home: home))
+        var titles: [[String]] = []
+        for await actions in source.actions(for: "readme") { titles.append(actions.map(\.title)) }
+        #expect(titles == [["readme-taxes.txt"], ["readme.md", "readme-taxes.txt"]])
     }
 
     @Test func theHomeFolderIsSearchedLast() {

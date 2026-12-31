@@ -12,7 +12,11 @@ private struct OpenApp: Capability {
     let inputs = [InputDefinition("app", .app)]
     let output: ValueType? = nil
     let risk: RiskLevel
-    func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue? { nil }
+    var work: @Sendable () async throws -> Void = {}
+    func perform(_ invocation: CapabilityInvocation) async throws -> PlanValue? {
+        try await work()
+        return nil
+    }
 }
 
 @MainActor
@@ -61,6 +65,48 @@ struct CommandLibraryTests {
         try await library.setHotkey(key, for: first)
         try await library.setHotkey(key, for: second)
         #expect(library.commands.map(\.hotkey) == [nil, try key])
+    }
+
+    @Test func aShortcutThatWasRefusedIsExplained() async throws {
+        let library = library()
+        var shared = recipe("One")
+        shared.triggers = [.hotkey(try key)]
+        let first = try await library.add(shared)
+        #expect(library.commands.allSatisfy { library.hotkeyProblem(of: $0) == nil })
+        library.withoutHotkey = [first]
+        #expect(library.hotkeyProblem(of: library.commands[0])?.contains("another app") == true)
+
+        shared.name = "Two"
+        library.withoutHotkey = [try await library.add(shared)]
+        #expect(library.commands.map(library.hotkeyProblem) == [nil, "⌥1 already runs “One”."])
+    }
+
+    /// Opening an app takes the keyboard from the panel, which must not hide a later failure.
+    @Test(arguments: [true, false])
+    func aCommandThatFailsAfterOpeningAnAppSaysSo(_ dismissed: Bool) async throws {
+        struct Failure: Error {}
+        let (started, didStart) = AsyncStream<Void>.makeStream()
+        let (finish, letFinish) = AsyncStream<Void>.makeStream()
+        let library = CommandLibrary(
+            folder: folder,
+            capabilities: CapabilityRegistry([
+                OpenApp(risk: .safe) {
+                    didStart.yield()
+                    for await _ in finish { break }
+                    throw Failure()
+                }
+            ]))
+        try await library.add(recipe("Standup"))
+        let model = PanelModel(registry: ActionRegistry(library.actions))
+        var failures = 0
+        model.onFailure = { _ in failures += 1 }
+        let task = Task { await model.submit() }
+        for await _ in started { break }
+        if dismissed { model.dismiss() } else { model.loseFocus() }
+        letFinish.finish()
+        await task.value
+        #expect(failures == (dismissed ? 0 : 1))
+        #expect((model.status == nil) == dismissed)
     }
 
     @Test func aCommandThatCannotRunIsShownButNotOffered() async throws {
