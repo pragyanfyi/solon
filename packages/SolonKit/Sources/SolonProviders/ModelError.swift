@@ -43,6 +43,10 @@ public enum ModelError: LocalizedError, Equatable {
     public var link: (title: String, url: URL)? {
         switch self {
         case .usageLimit("ChatGPT"): ("Manage Usage", ChatGPTAccount.usageURL)
+        case .usageLimit("OpenAI API"):
+            ("Billing", URL(known: "https://platform.openai.com/settings/organization/billing"))
+        case .usageLimit("Claude API"):
+            ("Billing", URL(known: "https://platform.claude.com/settings/billing"))
         default: nil
         }
     }

@@ -14,7 +14,7 @@ public final class SettingsWindowController: NSWindowController {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(
-            Self.pane("AI", symbol: "sparkles", height: 420) { AISettingsView(model: ai) })
+            Self.pane("AI", symbol: "sparkles", height: 580) { AISettingsView(model: ai) })
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]

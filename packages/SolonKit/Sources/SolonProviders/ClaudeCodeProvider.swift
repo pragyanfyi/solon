@@ -246,9 +246,13 @@ extension ClaudeCodeProvider {
     static func installDirectories(environment: [String: String]) -> [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let known =
-            [home.appending(path: ".local/bin")]
+            [".local/bin", ".claude/local"].map { home.appending(path: $0) }
             + ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(filePath: $0) }
-            + [".npm-global/bin", ".bun/bin", ".volta/bin"].map { home.appending(path: $0) }
+            + [
+                ".npm-global/bin", ".bun/bin", ".volta/bin", "Library/pnpm", ".asdf/shims",
+                ".local/share/mise/shims", ".local/share/fnm/aliases/default/bin",
+                "Library/Application Support/fnm/aliases/default/bin",
+            ].map { home.appending(path: $0) }
         let path = (environment["PATH"] ?? "").split(separator: ":")
             .filter { $0.hasPrefix("/") }
             .map { URL(filePath: String($0)) }

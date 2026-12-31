@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.model(for: .chatGPT)
         },
         .claudeCode: ClaudeCodeProvider { [preferences] in preferences.model(for: .claudeCode) },
+        .openAIKey: OpenAIKeyProvider { [preferences] in preferences.model(for: .openAIKey) },
+        .claudeKey: ClaudeAPIProvider { [preferences] in preferences.model(for: .claudeKey) },
     ]
     private lazy var settings = makeSettings()
     private var toggleHotKey: HotKey?
@@ -51,9 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.openSettings = { [weak self] in self?.showSettings() }
 
         // Reading the Keychain can wait for the user, so not on the main actor.
-        Task.detached { [chatGPT] in
+        Task.detached { [chatGPT, providers] in
             do { try await chatGPT.load() } catch {
                 NSLog("Solon: could not read the ChatGPT sign-in from the Keychain.")
+            }
+            // A failure shows when the key is used, with advice.
+            for case let provider as any APIKeyProvider in providers.values {
+                try? await provider.key.load()
             }
         }
     }

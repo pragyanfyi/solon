@@ -78,6 +78,10 @@ struct ClaudeCodeReply {
     private mutating func finish(_ result: Result) -> Update {
         if result.stop_reason == "refusal" { return .failed(.declined) }
         guard result.is_error == false else { return .failed(error(for: result)) }
+        // Claude Code carries on after the length limit, but not forever.
+        if result.stop_reason == "max_tokens" || (result.subtype ?? "success") != "success" {
+            return .failed(.interrupted)
+        }
         // The summary holds the last message in full. It differs from the streamed text if the
         // stream broke and Claude Code fetched that message in one piece.
         let last = result.result ?? ""
@@ -154,6 +158,7 @@ extension ClaudeCodeReply {
     }
 
     fileprivate struct Result: Decodable {
+        var subtype: String?
         var is_error: Bool
         var result: String?
         var stop_reason: String?

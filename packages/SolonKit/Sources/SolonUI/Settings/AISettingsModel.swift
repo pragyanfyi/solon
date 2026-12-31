@@ -26,6 +26,7 @@ public final class AISettingsModel {
     /// Tools found on this Mac, such as Claude Code. Missing while Solon is still asking.
     public private(set) var tools: [AIConnection: InstalledToolStatus] = [:]
     private var enabledTools: Set<AIConnection> = []
+    private var keyStatus: [AIConnection: APIKey.Status] = [:]
     private var availability: [AIConnection: ModelAvailability] = [:]
 
     public var connection: AIConnection {
@@ -49,6 +50,7 @@ public final class AISettingsModel {
     @ObservationIgnored private let account: ChatGPTAccount
     @ObservationIgnored private let providers: [AIConnection: any ModelProvider]
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var testTasks: [AIConnection: Task<Void, Never>] = [:]
 
     public init(
         preferences: AIPreferences, account: ChatGPTAccount,
@@ -66,9 +68,11 @@ public final class AISettingsModel {
     public func refresh() {
         update()
         checkTools()
-        guard account.status == .notLoaded else { return loadModels() }
+        let keys = keyProviders.values.map(\.key).filter { $0.status == .notLoaded }
+        guard account.status == .notLoaded || !keys.isEmpty else { return loadModels() }
         Task {
             do { try await account.load() } catch { chatGPTMessage = error.localizedDescription }
+            for key in keys { try? await key.load() }
             update()
             loadModels()
         }
@@ -77,6 +81,7 @@ public final class AISettingsModel {
     private func update() {
         chatGPT = account.status
         availability = providers.mapValues(\.availability)
+        keyStatus = keyProviders.mapValues(\.key.status)
         enabledTools = Set(providers.keys.filter(preferences.isEnabled))
     }
 
@@ -103,7 +108,7 @@ public final class AISettingsModel {
 
     public func stopUsing(_ tool: AIConnection) {
         preferences.setEnabled(false, for: tool)
-        tests[tool] = nil
+        clearTest(of: tool)
         // Back to the private default, not to another account.
         if connection == tool { connection = .appleIntelligence }
         update()
@@ -141,7 +146,7 @@ public final class AISettingsModel {
     public func test(_ connection: AIConnection) {
         guard let provider = providers[connection], tests[connection] != .running else { return }
         tests[connection] = .running
-        Task {
+        testTasks[connection] = Task {
             let start = ContinuousClock.now
             do {
                 var answer = ""
@@ -153,13 +158,21 @@ public final class AISettingsModel {
                 guard answer.contains(where: { !$0.isWhitespace }) else {
                     throw ModelError.emptyReply
                 }
+                try Task.checkCancellation()
                 let time = (ContinuousClock.now - start) / .seconds(1)
                 tests[connection] = .passed(seconds: time)
             } catch {
+                guard !Task.isCancelled else { return }
                 tests[connection] = .failed(error.localizedDescription)
             }
             refresh()
         }
+    }
+
+    /// Forgets a result, and a test that still runs, because the connection changed.
+    private func clearTest(of connection: AIConnection) {
+        testTasks.removeValue(forKey: connection)?.cancel()
+        tests[connection] = nil
     }
 
     private func loadModels() {
@@ -170,6 +183,47 @@ public final class AISettingsModel {
         Task {
             // Without a list, Automatic still works.
             if let list = try? await listing.models() { models[connection] = list }
+        }
+    }
+
+    // MARK: API keys
+
+    private var keyProviders: [AIConnection: any APIKeyProvider] {
+        providers.compactMapValues { $0 as? any APIKeyProvider }
+    }
+
+    public func keyStatus(of connection: AIConnection) -> APIKey.Status {
+        keyStatus[connection] ?? .missing
+    }
+
+    /// Checks the key with the service, then saves it. Returns why that failed, if it did.
+    public func addKey(_ text: String, for connection: AIConnection) async -> String? {
+        guard let provider = keyProviders[connection] else { return nil }
+        do {
+            try await provider.connect(text)
+        } catch {
+            return error.localizedDescription
+        }
+        clearTest(of: connection)
+        update()
+        // Cancelled too late to stop the key from being saved, but not to stop using it.
+        guard !Task.isCancelled else { return nil }
+        // The user just connected it, so new requests use it.
+        self.connection = connection
+        return nil
+    }
+
+    public func removeKey(for connection: AIConnection) {
+        guard let provider = keyProviders[connection] else { return }
+        Task {
+            do {
+                try await provider.key.remove()
+                clearTest(of: connection)
+                models[connection] = nil
+            } catch {
+                tests[connection] = .failed(error.localizedDescription)
+            }
+            update()
         }
     }
 
@@ -193,7 +247,7 @@ public final class AISettingsModel {
             }
             isSigningIn = false
             signInTask = nil
-            tests[.chatGPT] = nil
+            clearTest(of: .chatGPT)
             refresh()
         }
     }
@@ -223,7 +277,7 @@ public final class AISettingsModel {
                         "Signed out on this Mac, but OpenAI did not confirm it. You can also disconnect Solon in ChatGPT settings."
                 }
                 models[.chatGPT] = nil
-                tests[.chatGPT] = nil
+                clearTest(of: .chatGPT)
             } catch {
                 chatGPTMessage = error.localizedDescription
             }

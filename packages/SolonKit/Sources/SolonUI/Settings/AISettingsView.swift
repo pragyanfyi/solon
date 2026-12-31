@@ -4,16 +4,19 @@ import SwiftUI
 /// Settings → AI.
 struct AISettingsView: View {
     @Bindable var model: AISettingsModel
+    @State private var keyBeingAdded: AIConnection?
 
     var body: some View {
         Form {
             defaultSection
             chatGPTSection
             onThisMacSection
+            keysSection
         }
         .formStyle(.grouped)
         .onAppear { model.refresh() }
         .sheet(isPresented: $model.showsPlanNotice) { PlanNotice() }
+        .sheet(item: $keyBeingAdded) { APIKeySheet(connection: $0, model: model) }
     }
 
     // MARK: Default
@@ -72,7 +75,7 @@ struct AISettingsView: View {
         case _ where model.isSigningIn: "Finish signing in with your browser."
         case .notLoaded: "Solon could not read the Keychain."
         case .signInAgain: "OpenAI ended this sign-in."
-        case .signedOut: "Use the ChatGPT plan you already have."
+        case .signedOut: "Use your ChatGPT plan"
         case .planNotAllowed: "Signed in, but Solon may not use your plan."
         case .ready(let email): email ?? "Connected"
         }
@@ -135,6 +138,49 @@ struct AISettingsView: View {
 }
 
 extension AISettingsView {
+    fileprivate var keysSection: some View {
+        Section {
+            keyRow(.openAIKey)
+            keyRow(.claudeKey)
+        } header: {
+            Text("API Keys")
+        } footer: {
+            Text("Billed to your own account with each service. Keys stay in your Keychain.")
+        }
+    }
+
+    private func keyRow(_ connection: AIConnection) -> some View {
+        ConnectionRow(
+            title: model.name(of: connection),
+            detail: keyDetail(connection),
+            result: model.tests[connection]
+        ) {
+            Image(systemName: "key").resizable().scaledToFit().padding(5)
+        } controls: {
+            switch model.keyStatus(of: connection) {
+            case .saved:
+                TestButton(connection: connection, model: model)
+                OptionsMenu(name: model.name(of: connection)) {
+                    Button("Replace Key…") { keyBeingAdded = connection }
+                    Button("Remove Key") { model.removeKey(for: connection) }
+                }
+            case .missing:
+                Button("Add Key…") { keyBeingAdded = connection }
+                    .accessibilityLabel("Add \(model.name(of: connection)) key")
+            case .notLoaded:
+                Button("Try Again") { model.refresh() }
+            }
+        }
+    }
+
+    private func keyDetail(_ connection: AIConnection) -> String {
+        switch model.keyStatus(of: connection) {
+        case .saved: "Key saved"
+        case .missing: "No key"
+        case .notLoaded: "Solon could not read the Keychain."
+        }
+    }
+
     /// A command-line tool that is installed on this Mac.
     fileprivate func toolRow(
         _ tool: AIConnection, symbol: String, detail: String, signIn: String
@@ -150,11 +196,13 @@ extension AISettingsView {
                 Button("Check Again") { model.refresh() }
             } else if model.isEnabled(tool) {
                 TestButton(connection: tool, model: model)
+            } else {
+                Button("Use \(model.name(of: tool))") { model.use(tool) }
+            }
+            if model.isEnabled(tool) {
                 OptionsMenu(name: model.name(of: tool)) {
                     Button("Stop Using \(model.name(of: tool))") { model.stopUsing(tool) }
                 }
-            } else {
-                Button("Use \(model.name(of: tool))") { model.use(tool) }
             }
         }
     }
@@ -266,6 +314,58 @@ private struct ContinueWithChatGPTButton: View {
                 .background(colorScheme == .dark ? .white : .black, in: .capsule)
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .contentShape(.capsule)
+        }
+    }
+}
+
+/// Asks for an API key, and closes once the service has accepted it.
+private struct APIKeySheet: View {
+    let connection: AIConnection
+    let model: AISettingsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var problem: String?
+    @State private var check: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add your \(model.name(of: connection)) key").font(.headline)
+            SecureField("API key", text: $text, prompt: Text("Paste your key"))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .onSubmit(save)
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .symbolRenderingMode(.multicolor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Link("Get a Key", destination: page).font(.callout)
+                Spacer()
+                if check != nil { ProgressView().controlSize(.small) }
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Add Key", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.isEmpty || check != nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
+        .onDisappear { check?.cancel() }
+    }
+
+    private var page: URL {
+        connection == .openAIKey ? AIConnection.openAIKeyPage : AIConnection.claudeKeyPage
+    }
+
+    private func save() {
+        guard check == nil, !text.isEmpty else { return }
+        problem = nil
+        check = Task {
+            problem = await model.addKey(text, for: connection)
+            check = nil
+            if problem == nil { dismiss() }
         }
     }
 }

@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-31
 - Extends: ADR 0004 (model provider tiers). All of its rules stay in force.
-- Implementation: ChatGPT sign-in and Claude Code are built. API keys and Codex are planned, in that order.
+- Implementation: ChatGPT sign-in, Claude Code and API keys are built. Codex is planned.
 
 ## Context
 
@@ -43,6 +43,13 @@ All of them are `ModelProvider`s, without new packages.
 - It appears in Settings only if it is installed, and is used only after the user presses "Use Claude Code".
 - The CLI runs without tools, MCP servers, the user's settings or `CLAUDE.md`, in an empty folder. Solon stops if the CLI reports that any tool is available. Prompts go through standard input, because other processes can read a command line.
 - **Open question.** Anthropic says developers may not "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users". It also says this does not prevent "an end user from signing in to the unmodified Claude Code binary with their own Claude subscription" ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), read 2026-12-31). It is not clear to us which applies when Solon starts the user's own CLI. **We must ask Anthropic before a public release that includes this connection.**
+
+### API keys
+
+- Solon checks a pasted key by listing the models it can use, and saves it only if the service accepts it. The key goes to that service and nowhere else.
+- Claude keys use Anthropic's Messages API with version `2026-10-21` ([versions](https://platform.claude.com/docs/en/api/versioning), read 2026-12-31).
+- Solon does not ask Anthropic to fall back to another model when Claude declines, because Solon only uses the model the user chose.
+- "Automatic" is one model per service, fixed in the code. The newest model in a service's list can be its most expensive one.
 
 ## Alternatives considered
 
