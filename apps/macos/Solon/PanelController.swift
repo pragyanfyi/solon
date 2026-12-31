@@ -15,14 +15,41 @@ final class PanelController {
     /// Solon hid the panel itself, and may show it again as it was.
     private var hasYieldedFocus = false
 
+    /// On screen but invisible, see `prewarm()`.
+    private var isWarming = false
+
     init(model: PanelModel) {
         self.model = model
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool { panel.isVisible && !isWarming }
 
+    /// Goes through the first show without anyone seeing it, so that it is as fast as later
+    /// ones: SwiftUI builds its views, and loads fonts and materials, only for a window that is
+    /// on screen. The panel does not become key, so the user can go on typing in their app.
     func prewarm() {
-        _ = panel
+        // The first question to another app through Accessibility is slow as well.
+        _ = contextCapture.snapshot()
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+        position(panel)
+        panel.orderFrontRegardless()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        // Prepares the search field for typing.
+        panel.selectNextKeyView(nil)
+        isWarming = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            endWarming()
+        }
+    }
+
+    private func endWarming() {
+        guard isWarming else { return }
+        isWarming = false
+        panel.orderOut(nil)
+        panel.alphaValue = 1
+        panel.ignoresMouseEvents = false
     }
 
     func toggle() {
@@ -30,6 +57,7 @@ final class PanelController {
     }
 
     func show() {
+        endWarming()
         // Capture first: once the panel is key, the "current" app would be Solon.
         model.prepareForShow(context: contextCapture.snapshot())
         reveal()
@@ -114,7 +142,8 @@ final class FloatingPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         isMovableByWindowBackground = false
-        animationBehavior = .utilityWindow
+        // The system's fade makes closing take 0.2 seconds.
+        animationBehavior = .none
     }
 
     override var canBecomeKey: Bool { true }
