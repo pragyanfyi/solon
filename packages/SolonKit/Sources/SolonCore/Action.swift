@@ -11,6 +11,9 @@ public protocol Action: Sendable {
     var keywords: [String] { get }
     var risk: RiskLevel { get }
 
+    /// What the user sees before confirming. Only asked for when `risk` is destructive.
+    func preview(for invocation: ActionInvocation) -> ActionPreview
+
     func perform(_ invocation: ActionInvocation) async throws -> ActionResult
 }
 
@@ -18,6 +21,24 @@ extension Action {
     public var subtitle: String? { nil }
     public var keywords: [String] { [] }
     public var risk: RiskLevel { .safe }
+    public func preview(for invocation: ActionInvocation) -> ActionPreview {
+        ActionPreview(title: title)
+    }
+}
+
+/// Tells the user what is about to happen.
+public struct ActionPreview: Sendable, Equatable {
+    public var title: String
+    /// One line for each thing that will happen, in order.
+    public var steps: [String]
+    /// The verb on the button, such as "Delete".
+    public var confirmTitle: String
+
+    public init(title: String, steps: [String] = [], confirmTitle: String = "Run") {
+        self.title = title
+        self.steps = steps
+        self.confirmTitle = confirmTitle
+    }
 }
 
 /// A stable identifier, such as `app.com.apple.dt.Xcode` or `recipe.standup`.
