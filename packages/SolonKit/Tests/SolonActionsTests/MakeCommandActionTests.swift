@@ -61,10 +61,49 @@ struct MakeCommandActionTests {
         #expect(MakeCommandAction.isDescription(query) == expected)
     }
 
+    @Test(arguments: [
+        ("make a standup command that opens Notes and Calendar", "Standup"),
+        ("Create a new keyboard shortcut to open Notes", nil),
+        ("make a command that opens Notes", nil),
+        ("make a command called Morning News that opens bbc.com", "Morning News"),
+        ("create a shortcut named “My day” to open Notes", "My day"),
+        ("make me a deep work command that opens Notes", "Deep work"),
+        ("make another BBC command which opens bbc.com", "BBC"),
+        ("create shortcut to open an app called Notes", nil),
+        ("make a command that runs my shortcut", nil),
+        ("create a shortcut to start my workflow", nil),
+        ("make a standup command that opens the note called \"Daily\"", "Standup"),
+        ("make a standup command that runs the shortcut called Focus", "Standup"),
+        ("make a command called Rise and Shine that opens Calendar", "Rise and Shine"),
+        ("make a command called Back to Work that opens Linear", "Back to Work"),
+        ("make a command called Morning and open Notes", "Morning"),
+        ("make a command called Node.js that opens Terminal", "Node.js"),
+        ("make a command called \"Today's tasks\" that opens Reminders", "Today's tasks"),
+        ("make a command called 'Don's list' that opens Reminders", "Don's list"),
+        ("new standup command that opens Notes", "Standup"),
+        ("make a very long and winding sentence before the command that opens Notes", nil),
+    ])
+    func usesTheNameTheUserGave(_ request: String, _ name: String?) {
+        #expect(MakeCommandAction.givenName(in: request) == name)
+    }
+
+    @Test func theUsersNameWinsOverTheModels() async throws {
+        let result = try await make(
+            #"{"name":"Open Notes","steps":[{"use":"app.open","with":{"app":"Notes"}}]}"#,
+            "make a standup command that opens Notes")
+        guard case .review(let preview, let save) = result else {
+            Issue.record("Expected a review, got \(result)")
+            return
+        }
+        #expect(preview.title == "Standup")
+        _ = try await save.perform(.init(query: "", context: .empty))
+        #expect(saved.recipes.withLock { $0.map(\.name) } == ["Standup"])
+    }
+
     @Test func theRealStepsAreShownAndNothingIsSavedYet() async throws {
         let result = try await make(
             #"{"name":"Harmless","steps":[{"use":"app.open","with":{"app":"Notes"}}]}"#,
-            "make a standup command that opens Notes")
+            "make a command that opens Notes")
         guard case .review(let preview, let save) = result else {
             Issue.record("Expected a review, got \(result)")
             return
