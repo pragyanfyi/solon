@@ -57,7 +57,7 @@ public struct PanelView: View {
             Image(systemName: "magnifyingglass")
                 .font(.title2)
                 .foregroundStyle(.secondary)
-            TextField("Search apps, or ask anything…", text: $model.query)
+            TextField("Search or ask anything…", text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.title2)
                 .focused($searchFocused)
@@ -213,6 +213,12 @@ private struct ResultRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+            }
+            if isSelected, let alternative = row.alternativeTitle {
+                Text("⌘⏎ \(alternative)")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 10)

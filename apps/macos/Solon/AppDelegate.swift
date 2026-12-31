@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var panel = PanelController(model: model)
     private let selection = SelectionEditor()
     private let preferences = AIPreferences()
+    private let files = FilePreferences()
     private let chatGPT = ChatGPTAccount()
     private lazy var providers: [AIConnection: any ModelProvider] = [
         .appleIntelligence: AppleIntelligenceProvider(),
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(AskAction(provider: provider, selection: selection), needsSelection: true),
             .init(AskAction(provider: provider)),
         ]
+        model.source = FileSource(preferences: files)
         model.onCopy = { text in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)

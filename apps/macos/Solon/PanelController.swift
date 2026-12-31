@@ -92,6 +92,10 @@ final class PanelController {
             hide()
         })
         panel.onSettings = { [weak self] in self?.openSettings() }
+        panel.onCommandReturn = { [weak self] in
+            guard let self else { return }
+            Task { await self.model.submitAlternative() }
+        }
         panel.onReturn = { [weak self] in
             guard let self, model.proposal != nil else { return false }
             Task { await self.model.submit() }
@@ -123,6 +127,7 @@ final class PanelController {
 final class FloatingPanel: NSPanel {
     private let onDismiss: () -> Void
     var onSettings: () -> Void = {}
+    var onCommandReturn: () -> Void = {}
     /// ⏎ pressed outside the search field. Returns whether it was used.
     var onReturn: () -> Bool = { false }
 
@@ -151,11 +156,16 @@ final class FloatingPanel: NSPanel {
 
     /// The panel does not activate Solon, so the main menu does not get its shortcuts.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-            event.charactersIgnoringModifiers == ","
-        {
-            onSettings()
-            return true
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+            if event.charactersIgnoringModifiers == "," {
+                onSettings()
+                return true
+            }
+            if [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
+                // Holding the keys must not confirm what they just asked for.
+                if !event.isARepeat { onCommandReturn() }
+                return true
+            }
         }
         return super.performKeyEquivalent(with: event)
     }

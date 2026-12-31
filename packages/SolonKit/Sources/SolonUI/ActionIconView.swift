@@ -1,6 +1,7 @@
 import AppKit
 import SolonCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The picture at the start of a result. Decorative, so VoiceOver skips it.
 struct ActionIconView: View {
@@ -48,7 +49,14 @@ enum FileIcons {
     @concurrent
     private static func read(_ url: URL) async -> sending NSImage {
         // Draws one small bitmap now, because an icon otherwise loads when it is first drawn.
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        // Only apps have an icon of their own. Asking for that of a document could make macOS
+        // ask the user for access to the folder it is in.
+        let icon =
+            url.pathExtension == "app"
+            ? NSWorkspace.shared.icon(forFile: url.path)
+            : NSWorkspace.shared.icon(
+                for: url.hasDirectoryPath && url.pathExtension.isEmpty
+                    ? .folder : UTType(filenameExtension: url.pathExtension) ?? .data)
         var rect = CGRect(x: 0, y: 0, width: 48, height: 48)
         guard let bitmap = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
             return NSImage()
