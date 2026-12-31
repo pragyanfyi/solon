@@ -9,7 +9,7 @@ Solon: a native macOS command panel. Press ⌥Space anywhere, then Find (apps, f
 ## Stack and status
 
 - **Decided:** Swift 6, SwiftUI hosted in an AppKit `NSPanel`, XcodeGen, Swift Testing, `swift format`. macOS 26+, Apple Silicon only, not sandboxed (ADR 0002). Everything is an `Action` (ADR 0003). Model tiers: Apple Foundation Models, then agent CLIs, then API keys (ADR 0004).
-- **Built:** menu-bar app, ⌥Space hotkey (Carbon), floating panel with fuzzy app search and launch, rewriting the selected text in place with Apple Intelligence.
+- **Built:** menu-bar app, ⌥Space hotkey (Carbon), floating panel with fuzzy app search and launch, rewriting the selected text in place, Settings (⌘,) with ChatGPT sign-in (ADR 0008).
 - **Releases:** a maintainer pushes a `vX.Y.Z` tag; CI will build, sign, notarize and publish (ADR 0005, `docs/operations/releasing.md`, issue #5).
 - **Next:** Milestone 0 issues #2 to #4 (`gh issue list --milestone "Milestone 0: demo loop"`).
 

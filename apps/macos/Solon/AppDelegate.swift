@@ -11,6 +11,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = PanelModel()
     private(set) lazy var panel = PanelController(model: model)
     private let selection = SelectionEditor()
+    private let preferences = AIPreferences()
+    private let chatGPT = ChatGPTAccount()
+    private lazy var providers: [AIConnection: any ModelProvider] = [
+        .appleIntelligence: AppleIntelligenceProvider(),
+        .chatGPT: ChatGPTProvider(account: chatGPT) { [preferences] in
+            preferences.model(for: .chatGPT)
+        },
+    ]
+    private lazy var settings = makeSettings()
     private var toggleHotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -19,9 +28,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registry.register(UppercaseSelectionAction(selection: selection))
         model.registry = registry
         model.fallback = RewriteSelectionAction(
-            selection: selection, provider: AppleIntelligenceProvider())
+            selection: selection,
+            provider: ChosenProvider(preferences: preferences, providers: providers))
         model.onResult = { [weak self] result in self?.handle(result) }
-        model.onFailure = { [weak self] message in self?.showFailure(message) }
+        model.onFailure = { [weak self] _ in
+            // The model already shows the message. Solon may have hidden the panel.
+            self?.panel.reveal()
+        }
         model.onOutdated = { [weak self] in self?.panel.reveal() }
 
         // ⌥Space by default. Configurable hotkeys arrive with Make mode.
@@ -34,6 +47,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Build the panel now so the first show is as fast as later ones.
         panel.prewarm()
+        panel.openSettings = { [weak self] in self?.showSettings() }
+
+        // Reading the Keychain can wait for the user, so not on the main actor.
+        Task.detached { [chatGPT] in
+            do { try await chatGPT.load() } catch {
+                NSLog("Solon: could not read the ChatGPT sign-in from the Keychain.")
+            }
+        }
+    }
+
+    func showSettings() {
+        panel.hide()
+        settings.show()
+    }
+
+    private func makeSettings() -> SettingsWindowController {
+        let ai = AISettingsModel(
+            preferences: preferences, account: chatGPT, providers: providers)
+        ai.openURL = { NSWorkspace.shared.open($0) }
+        ai.returnToSettings = { [weak self] in self?.settings.show() }
+        return SettingsWindowController(ai: ai)
     }
 
     func togglePanel() {

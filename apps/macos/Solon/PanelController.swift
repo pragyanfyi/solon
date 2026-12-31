@@ -10,6 +10,8 @@ final class PanelController {
     private let model: PanelModel
     private let contextCapture = ContextCapture()
     private lazy var panel = makePanel()
+    /// ⌘, in the panel.
+    var openSettings: () -> Void = {}
     /// Solon hid the panel itself, and may show it again as it was.
     private var hasYieldedFocus = false
 
@@ -61,6 +63,7 @@ final class PanelController {
             guard let self, !hasYieldedFocus else { return }
             hide()
         })
+        panel.onSettings = { [weak self] in self?.openSettings() }
         panel.onReturn = { [weak self] in
             guard let self, model.proposal != nil else { return false }
             Task { await self.model.submit() }
@@ -91,6 +94,7 @@ final class PanelController {
 /// takes keyboard focus without activating Solon.
 final class FloatingPanel: NSPanel {
     private let onDismiss: () -> Void
+    var onSettings: () -> Void = {}
     /// ⏎ pressed outside the search field. Returns whether it was used.
     var onReturn: () -> Bool = { false }
 
@@ -115,6 +119,17 @@ final class FloatingPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// The panel does not activate Solon, so the main menu does not get its shortcuts.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            event.charactersIgnoringModifiers == ","
+        {
+            onSettings()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 
     /// Selectable text takes ⏎ for itself after the user clicks it, so neither the search field
     /// nor the default button would get it.

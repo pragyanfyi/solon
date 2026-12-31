@@ -34,11 +34,9 @@ Solon asks for macOS Accessibility permission so it can read selected text and m
 - any path that exposes API keys or tokens,
 - any way to tamper with updates.
 
-## How data is handled (planned design)
+## How data is handled
 
-Nothing below is built yet. These are the intended rules; this section will be updated with verified facts as each part lands.
-
-- **API keys and tokens** will be stored only in the macOS Keychain, never in files, preferences or logs.
-- **No telemetry.** Solon will not send usage data anywhere. Crash diagnostics stay on your Mac unless you choose to share them.
-- **AI requests** go directly from your Mac to the provider you chose. There is no Solon server.
-- **Destructive actions** (deleting, moving, sending, running commands) always show a preview and wait for confirmation.
+- **ChatGPT sign-in tokens** are stored only in the macOS Keychain, never in files, preferences or logs. API keys will be stored the same way.
+- **No telemetry.** Solon does not send usage data anywhere.
+- **AI requests** stay on your Mac with Apple Intelligence, the default. If you connect ChatGPT and choose it, they go directly from your Mac to OpenAI. There is no Solon server.
+- **Destructive actions** (planned: deleting, moving, sending, running commands) will always show a preview and wait for confirmation.
