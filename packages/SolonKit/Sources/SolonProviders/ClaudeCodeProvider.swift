@@ -28,7 +28,7 @@ public struct ClaudeCodeProvider: InstalledToolProvider, ModelListing {
         let environment = ProcessInfo.processInfo.environment
         self.init(
             chosenModel: chosenModel,
-            searchDirectories: Self.installDirectories(environment: environment),
+            searchDirectories: InstalledTool.directories(environment: environment),
             environment: environment)
     }
 
@@ -54,6 +54,10 @@ public struct ClaudeCodeProvider: InstalledToolProvider, ModelListing {
         ]
     }
 
+    private var executable: URL? {
+        InstalledTool.executable(named: "claude", in: searchDirectories)
+    }
+
     /// Only looks for the executable, so it is quick. A signed-out CLI counts as available
     /// here and fails with advice when used; `status()` tells the two apart.
     public var availability: ModelAvailability {
@@ -64,7 +68,7 @@ public struct ClaudeCodeProvider: InstalledToolProvider, ModelListing {
     /// and not on every keystroke. Throws if the CLI gives no usable answer.
     public func status() async throws -> Status {
         guard let executable else { return .notInstalled }
-        let workspace = try Workspace()
+        let workspace = try ToolWorkspace(name: "claude")
         defer { workspace.remove() }
         // Ignores the user's settings, as answers do: a sign-in that only they provide, such
         // as a key helper script, would not work there.
@@ -119,7 +123,7 @@ public struct ClaudeCodeProvider: InstalledToolProvider, ModelListing {
             }
             // The CLI refuses more than 10 MB of input.
             guard request.prompt.utf8.count < 10_000_000 else { throw ModelError.inputTooLong }
-            let workspace = try Workspace()
+            let workspace = try ToolWorkspace(name: "claude")
             defer { workspace.remove() }
             try workspace.write(instructions: request.instructions ?? Self.defaultInstructions)
             let process = try launch(
@@ -185,13 +189,10 @@ public struct ClaudeCodeProvider: InstalledToolProvider, ModelListing {
     }
 
     private func launch(
-        _ executable: URL, _ arguments: [String], in workspace: Workspace
+        _ executable: URL, _ arguments: [String], in workspace: ToolWorkspace
     ) throws -> LineProcess {
-        var environment = environment
-        // An npm install can be a script that needs `node`, from the same folder or another.
-        let folders = [executable.deletingLastPathComponent()] + searchDirectories
-        let path = environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        environment["PATH"] = (folders.map(\.path) + [path]).joined(separator: ":")
+        var environment = InstalledTool.environment(
+            environment, running: executable, directories: searchDirectories)
         // Otherwise the CLI itself reads files that the prompt mentions as `@path`.
         environment["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1"
         // Saves a second request to the model, which would name the session.
@@ -234,76 +235,5 @@ extension ClaudeCodeProvider {
     /// The CLI treats a prompt such as `/usage` as a command, unless something precedes it.
     static func input(for prompt: String) -> String {
         prompt.hasPrefix("/") ? "\n" + prompt : prompt
-    }
-}
-
-// MARK: - Finding the CLI
-
-extension ClaudeCodeProvider {
-    /// Apps do not get the shell's PATH, so look where the installers put `claude`: the native
-    /// installer, Homebrew, then npm and other package managers. PATH still helps when Solon
-    /// is started from a terminal.
-    static func installDirectories(environment: [String: String]) -> [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let known =
-            [".local/bin", ".claude/local"].map { home.appending(path: $0) }
-            + ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(filePath: $0) }
-            + [
-                ".npm-global/bin", ".bun/bin", ".volta/bin", "Library/pnpm", ".asdf/shims",
-                ".local/share/mise/shims", ".local/share/fnm/aliases/default/bin",
-                "Library/Application Support/fnm/aliases/default/bin",
-            ].map { home.appending(path: $0) }
-        let path = (environment["PATH"] ?? "").split(separator: ":")
-            .filter { $0.hasPrefix("/") }
-            .map { URL(filePath: String($0)) }
-        return known + nodeVersions(in: home.appending(path: ".nvm/versions/node")) + path
-    }
-
-    /// nvm keeps a folder of global commands for each version of Node. Newest first.
-    static func nodeVersions(in directory: URL) -> [URL] {
-        let versions = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return versions.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-            .map { directory.appending(path: $0).appending(path: "bin") }
-    }
-
-    private var executable: URL? {
-        searchDirectories.lazy
-            .map { $0.appending(path: "claude", directoryHint: .notDirectory) }
-            .first { url in
-                var isDirectory: ObjCBool = false
-                return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-                    && !isDirectory.boolValue
-                    && FileManager.default.isExecutableFile(atPath: url.path)
-            }
-    }
-}
-
-// MARK: - Workspace
-
-/// A private temporary folder for one run: an empty directory to run in, and the instructions
-/// beside it.
-private struct Workspace {
-    let root: URL
-    let emptyDirectory: URL
-    let instructions: URL
-
-    init() throws {
-        root = FileManager.default.temporaryDirectory
-            .appending(path: "solon-claude-\(UUID().uuidString)", directoryHint: .isDirectory)
-        emptyDirectory = root.appending(path: "empty", directoryHint: .isDirectory)
-        instructions = root.appending(path: "instructions.txt")
-        for directory in [root, emptyDirectory] {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: false,
-                attributes: [.posixPermissions: 0o700])
-        }
-    }
-
-    func write(instructions text: String) throws {
-        try Data(text.utf8).write(to: instructions)
-    }
-
-    func remove() {
-        try? FileManager.default.removeItem(at: root)
     }
 }

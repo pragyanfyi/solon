@@ -38,5 +38,5 @@ Solon asks for macOS Accessibility permission so it can read selected text and m
 
 - **ChatGPT sign-in tokens and API keys** are stored only in the macOS Keychain, never in files, preferences or logs. A key is sent only to the service it belongs to.
 - **No telemetry.** Solon does not send usage data anywhere.
-- **AI requests** stay on your Mac with Apple Intelligence, the default. If you choose ChatGPT or an API key, they go directly from your Mac to OpenAI or Anthropic. If you choose Claude Code, Solon passes them to the `claude` command you installed, which sends them to Anthropic. Solon never reads its sign-in. There is no Solon server.
+- **AI requests** stay on your Mac with Apple Intelligence, the default. If you choose ChatGPT or an API key, they go directly from your Mac to OpenAI or Anthropic. If you choose Claude Code, Solon passes them to the `claude` command you installed, which sends them to Anthropic. Codex works the same way, through the `codex` command and OpenAI. Solon never reads their sign-ins. There is no Solon server.
 - **Destructive actions** (planned: deleting, moving, sending, running commands) will always show a preview and wait for confirmation.

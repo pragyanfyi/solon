@@ -1,14 +1,16 @@
 import Foundation
 
-/// A stand-in for an agent CLI: a script named `claude` in its own directory.
+/// A stand-in for an agent CLI: a script such as `claude` in its own directory.
 struct FakeCLI {
     let directory = FileManager.default.temporaryDirectory
         .appending(path: "solon-fake-cli-\(UUID().uuidString)", directoryHint: .isDirectory)
 
-    var executable: URL { directory.appending(path: "claude") }
+    let name: String
+    var executable: URL { directory.appending(path: name) }
 
     /// The script can use `$HERE`, this fake's directory, to leave files for the test to read.
-    init(_ script: String) throws {
+    init(_ script: String, name: String = "claude") throws {
+        self.name = name
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try "#!/bin/sh\nHERE='\(directory.path)'\n\(script)\n"
             .write(to: executable, atomically: true, encoding: .utf8)

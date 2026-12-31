@@ -5,6 +5,7 @@ public enum AIConnection: String, Sendable, CaseIterable, Identifiable {
     case appleIntelligence = "apple-intelligence"
     case chatGPT = "chatgpt"
     case claudeCode = "claude-code"
+    case codex
     case openAIKey = "openai-key"
     case claudeKey = "claude-key"
 
