@@ -1,3 +1,5 @@
+import Foundation
+
 /// One thing Solon can do.
 ///
 /// Built-in actions, saved recipes, model calls and integration tools all conform to
@@ -7,6 +9,7 @@ public protocol Action: Sendable {
     var id: ActionID { get }
     var title: String { get }
     var subtitle: String? { get }
+    var icon: ActionIcon { get }
     /// Extra words the action should be found by, besides its title.
     var keywords: [String] { get }
     var risk: RiskLevel { get }
@@ -19,11 +22,20 @@ public protocol Action: Sendable {
 
 extension Action {
     public var subtitle: String? { nil }
+    public var icon: ActionIcon { .symbol("command") }
     public var keywords: [String] { [] }
     public var risk: RiskLevel { .safe }
     public func preview(for invocation: ActionInvocation) -> ActionPreview {
         ActionPreview(title: title)
     }
+}
+
+/// The picture next to an action's title.
+public enum ActionIcon: Sendable, Hashable {
+    /// The name of an SF Symbol.
+    case symbol(String)
+    /// What Finder shows for a file, folder or app.
+    case file(URL)
 }
 
 /// Tells the user what is about to happen.

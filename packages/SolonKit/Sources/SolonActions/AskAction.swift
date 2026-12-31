@@ -9,6 +9,10 @@ public struct AskAction: Action {
     }
     public var subtitle: String? { selection == nil ? "AI" : provider.displayName }
 
+    public var icon: ActionIcon {
+        .symbol(selection == nil ? "sparkles" : "text.bubble")
+    }
+
     static let instructions = """
         You answer questions in a small panel on the user's Mac.
         Answer directly, in a few sentences unless the question needs more.

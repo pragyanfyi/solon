@@ -15,6 +15,7 @@ public struct OpenApplicationAction: Action {
     }
 
     public var subtitle: String? { "Application" }
+    public var icon: ActionIcon { .file(url) }
 
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {
         let configuration = NSWorkspace.OpenConfiguration()

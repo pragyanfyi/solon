@@ -24,6 +24,10 @@ ADR 0003 says that the panel previews and confirms destructive actions, but not 
 - If an answer stops early, the panel keeps what arrived and says so. A rewrite that stops early is dropped, because half a rewrite must not replace the user's text.
 - `text` shows like a complete answer, and `message` like a status.
 
+### Icons
+
+- `Action` gains `icon`: an SF Symbol, or the icon Finder shows for a file or app. `SolonCore` only names it, and `SolonUI` loads it, so the model stays free of AppKit.
+
 ## Alternatives considered
 
 - **Confirm with an alert.** Alerts take focus from the panel and would show steps as one paragraph.
@@ -32,5 +36,5 @@ ADR 0003 says that the panel previews and confirms destructive actions, but not 
 
 ## Consequences
 
-- Existing actions need no changes, because `preview(for:)` has a default.
+- Existing actions need no changes, because `preview(for:)` and `icon` have defaults.
 - Code that switches over `ActionResult` must handle the new case.

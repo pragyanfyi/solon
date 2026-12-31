@@ -11,6 +11,7 @@ public final class PanelModel {
         public let id: ActionID
         public let title: String
         public let subtitle: String?
+        public let icon: ActionIcon
     }
 
     /// Text shown in the panel, usually while a model writes it. Nothing happens with it until
@@ -274,7 +275,7 @@ public final class PanelModel {
             actions = text.hasSuffix("?") ? offered.reversed() + actions : actions + offered
         }
         rows = actions.map {
-            Row(id: $0.id, title: $0.title, subtitle: $0.subtitle)
+            Row(id: $0.id, title: $0.title, subtitle: $0.subtitle, icon: $0.icon)
         }
         selectedIndex = 0
     }
