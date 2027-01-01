@@ -1,6 +1,5 @@
 version: 2
 updates:
-  # Add a "swift" entry once Package.resolved has external dependencies.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -11,3 +10,10 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+  - package-ecosystem: swift
+    directory: /packages/SolonKit
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps)"
