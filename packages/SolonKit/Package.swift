@@ -11,6 +11,11 @@ let package = Package(
         .library(name: "SolonActions", targets: ["SolonActions"]),
         .library(name: "SolonUI", targets: ["SolonUI"]),
     ],
+    dependencies: [
+        // Parses the Markdown that models write. Before 1.0, minor versions can break the API.
+        .package(
+            url: "https://github.com/swiftlang/swift-markdown", .upToNextMinor(from: "0.9.0"))
+    ],
     targets: [
         // Pure Swift: the Action model, registry, matching. No AppKit, so it stays fast to test.
         .target(name: "SolonCore"),
@@ -21,7 +26,12 @@ let package = Package(
         // Built-in actions: open apps, change selected text, and later windows and files.
         .target(name: "SolonActions", dependencies: ["SolonCore", "SolonProviders"]),
         // SwiftUI views and view models for the panel and Settings.
-        .target(name: "SolonUI", dependencies: ["SolonCore", "SolonProviders", "SolonActions"]),
+        .target(
+            name: "SolonUI",
+            dependencies: [
+                "SolonCore", "SolonProviders", "SolonActions",
+                .product(name: "Markdown", package: "swift-markdown"),
+            ]),
         .testTarget(name: "SolonCoreTests", dependencies: ["SolonCore"]),
         .testTarget(name: "SolonContextTests", dependencies: ["SolonContext", "SolonCore"]),
         .testTarget(name: "SolonProvidersTests", dependencies: ["SolonProviders"]),
