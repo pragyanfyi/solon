@@ -14,7 +14,8 @@ public struct OpenApplicationAction: Action {
         self.id = ActionID("app.\(bundleID ?? url.path)")
     }
 
-    public var subtitle: String? { "Application" }
+    public var category: ActionCategory { .application }
+    public var verb: String { "Open" }
     public var icon: ActionIcon { .file(url) }
 
     public func perform(_ invocation: ActionInvocation) async throws -> ActionResult {

@@ -4,7 +4,8 @@ import SolonCore
 public struct UppercaseSelectionAction: Action {
     public let id: ActionID = "text.uppercase"
     public let title = "Make Selected Text Uppercase"
-    public var subtitle: String? { "Text" }
+    public var category: ActionCategory { .text }
+    public var verb: String { "Replace" }
     public var keywords: [String] { ["capitals", "caps"] }
     public let icon: ActionIcon = .symbol("textformat")
     public var risk: RiskLevel { .reversible }

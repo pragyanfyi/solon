@@ -19,6 +19,8 @@ public struct OpenFileAction: Action {
     }
 
     public var subtitle: String? { parentFolder(of: url) }
+    public var category: ActionCategory { .file }
+    public var verb: String { risk.requiresConfirmation ? "Run" : "Open" }
     public var icon: ActionIcon { .file(url) }
     public var alternative: (any Action)? { RevealFileAction(url: url, name: title) }
 

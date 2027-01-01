@@ -18,7 +18,8 @@ public struct MoveWindowAction: Action {
     }
 
     public var id: ActionID { ActionID("window.\(placement.rawValue)") }
-    public var subtitle: String? { "Window" }
+    public var category: ActionCategory { .window }
+    public var verb: String { "Move" }
     public var risk: RiskLevel { .reversible }
     public var icon: ActionIcon {
         switch placement {

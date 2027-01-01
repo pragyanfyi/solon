@@ -10,6 +10,10 @@ public protocol Action: Sendable {
     var title: String { get }
     var subtitle: String? { get }
     var icon: ActionIcon { get }
+    /// The section of the results it is listed in.
+    var category: ActionCategory { get }
+    /// What ⏎ does, in a word, such as "Open".
+    var verb: String { get }
     /// Extra words the action should be found by, besides its title.
     var keywords: [String] { get }
     var risk: RiskLevel { get }
@@ -26,11 +30,32 @@ public protocol Action: Sendable {
 extension Action {
     public var subtitle: String? { nil }
     public var icon: ActionIcon { .symbol("command") }
+    public var category: ActionCategory { .other }
+    public var verb: String { "Run" }
     public var keywords: [String] { [] }
     public var risk: RiskLevel { .safe }
     public var alternative: (any Action)? { nil }
     public func preview(for invocation: ActionInvocation) -> ActionPreview {
         ActionPreview(title: title)
+    }
+}
+
+/// What kind of thing an action is. The panel groups results by it.
+public enum ActionCategory: Sendable, Hashable {
+    case calculation, ai, command, application, file, window, text, other
+
+    /// The heading above the results.
+    public var title: String {
+        switch self {
+        case .calculation: "Calculation"
+        case .ai: "AI"
+        case .command: "Commands"
+        case .application: "Applications"
+        case .file: "Files"
+        case .window: "Window"
+        case .text: "Selected Text"
+        case .other: "Actions"
+        }
     }
 }
 

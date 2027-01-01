@@ -20,7 +20,7 @@ public final class SettingsWindowController: NSWindowController {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.tabViewItems = [
-            Self.pane("General", symbol: "gearshape", height: 200) {
+            Self.pane("General", symbol: "gearshape", height: 270) {
                 GeneralSettingsView(model: general, recording: recording)
             },
             Self.pane("AI", symbol: "sparkles", height: 580) { AISettingsView(model: ai) },

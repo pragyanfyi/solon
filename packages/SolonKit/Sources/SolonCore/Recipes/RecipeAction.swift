@@ -2,7 +2,7 @@
 public struct RecipeAction: Action {
     public let id: ActionID
     public let title: String
-    public let subtitle: String? = "Command"
+    public var category: ActionCategory { .command }
     public let icon: ActionIcon = .symbol("bolt")
     /// The checked steps, for showing a preview.
     public let plan: ValidatedPlan

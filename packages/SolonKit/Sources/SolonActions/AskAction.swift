@@ -7,7 +7,9 @@ public struct AskAction: Action {
     public var title: String {
         selection == nil ? "Ask \(provider.displayName)" : "Ask About Selected Text"
     }
-    public var subtitle: String? { selection == nil ? "AI" : provider.displayName }
+    public var category: ActionCategory { .ai }
+    public var verb: String { "Ask" }
+    public var subtitle: String? { selection == nil ? nil : provider.displayName }
 
     public var icon: ActionIcon {
         .symbol(selection == nil ? "sparkles" : "text.bubble")

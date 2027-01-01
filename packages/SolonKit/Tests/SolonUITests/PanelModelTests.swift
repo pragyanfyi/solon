@@ -18,6 +18,7 @@ private struct FailingAction: Action {
     let model = PanelModel(registry: ActionRegistry([FailingAction()]))
     var reported: String?
     model.onFailure = { reported = $0 }
+    model.query = "fail"
     await model.runSelected()
     #expect(reported == "Fail failed: Select some text first.")
     #expect(model.status == reported)
@@ -29,6 +30,7 @@ private struct FailingAction: Action {
     let small = CGSize(width: 680, height: 10)
     let empty = NSHostingController(rootView: PanelView(model: model)).sizeThatFits(in: small)
     model.registry = ActionRegistry([FailingAction()])
+    model.query = "fail"
     let full = NSHostingController(rootView: PanelView(model: model)).sizeThatFits(in: small)
     #expect(full.height >= empty.height + 36)
 }
@@ -232,6 +234,7 @@ private struct LimitedAction: Action {
 @MainActor
 @Test func aUsageLimitLinksToWhereItCanBeChanged() async {
     let model = PanelModel(registry: ActionRegistry([LimitedAction()]))
+    model.query = "ask"
     await model.runSelected()
     #expect(model.statusLink?.url == ChatGPTAccount.usageURL)
     model.report("Something else")

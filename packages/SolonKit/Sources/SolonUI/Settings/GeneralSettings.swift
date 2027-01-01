@@ -10,9 +10,15 @@ import SwiftUI
 public final class GeneralSettingsModel {
     public static let defaultHotkey = "opt+space"
     private static let key = "panel.hotkey"
+    private static let clearGlassKey = "panel.clearGlass"
 
     /// Opens the panel.
     public private(set) var hotkey: HotkeyCombination?
+    /// Shows more of what is behind the panel. Off until the user turns it on, because it makes
+    /// text harder to read.
+    public var usesClearGlass: Bool {
+        didSet { defaults.set(usesClearGlass, forKey: Self.clearGlassKey) }
+    }
     /// Why the last change did not work.
     public private(set) var problem: String?
     public private(set) var opensAtLogin = false
@@ -27,6 +33,7 @@ public final class GeneralSettingsModel {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        usesClearGlass = defaults.bool(forKey: Self.clearGlassKey)
         hotkey = HotkeyCombination(defaults.string(forKey: Self.key) ?? Self.defaultHotkey)
     }
 
@@ -75,7 +82,7 @@ public final class GeneralSettingsModel {
 
 /// Settings → General.
 struct GeneralSettingsView: View {
-    let model: GeneralSettingsModel
+    @Bindable var model: GeneralSettingsModel
     let recording: (Bool) -> Void
 
     var body: some View {
@@ -98,6 +105,12 @@ struct GeneralSettingsView: View {
                 }
             } footer: {
                 if let problem = model.problem { ProblemLabel(problem) }
+            }
+            Section {
+                Toggle(isOn: $model.usesClearGlass) {
+                    Text("Clear glass")
+                    Text("Shows more of what is behind the panel. Text can be harder to read.")
+                }
             }
         }
         .formStyle(.grouped)

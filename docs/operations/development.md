@@ -15,7 +15,7 @@ cd solon
 make run
 ```
 
-Solon lives in the menu bar (no Dock icon). Press **⌥Space** to open the panel, type to search apps, ⏎ to open, Esc to close. To rewrite text with Apple Intelligence, select it in any app, open the panel and type an instruction such as "make this more concise".
+Solon lives in the menu bar (no Dock icon). Press **⌥Space** to open the panel, type to search, ⏎ or ⌘1 to ⌘9 to run a result, ⇥ to ask AI, Esc to go back or close. To rewrite text with Apple Intelligence, select it in any app, open the panel and type an instruction such as "make this more concise".
 
 To open the project in Xcode instead: `make project && open apps/macos/Solon.xcodeproj`.
 

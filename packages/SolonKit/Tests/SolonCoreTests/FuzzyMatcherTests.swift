@@ -37,3 +37,21 @@ struct FuzzyMatcherTests {
         #expect(short > long)
     }
 }
+
+struct MatchedOffsetsTests {
+    @Test(arguments: [
+        ("set", "System Settings", [7, 8, 9]),
+        ("st", "System Settings", [2, 3]),
+        ("ss", "System Settings", [0, 2]),
+        ("vis code", "Visual Studio Code", [0, 1, 2, 14, 15, 16, 17]),
+        // A whole word is a better explanation than the first letters that fit.
+        ("notes", "Not my notes", [7, 8, 9, 10, 11]),
+        (" XC ", "Xcode", [0, 1]),
+        ("zzz", "Xcode", []),
+        ("", "Xcode", []),
+        ("much longer", "X", []),
+    ])
+    func showsWhatTheUserTyped(_ query: String, _ title: String, _ offsets: [Int]) {
+        #expect(FuzzyMatcher.matchedOffsets(query, in: title) == offsets)
+    }
+}

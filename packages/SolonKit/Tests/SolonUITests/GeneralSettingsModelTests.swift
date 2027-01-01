@@ -22,6 +22,15 @@ struct GeneralSettingsModelTests {
         #expect(GeneralSettingsModel(defaults: defaults).hotkey?.symbols == "⌃Space")
     }
 
+    @Test func clearGlassIsOffUntilTheUserTurnsItOn() {
+        let model = GeneralSettingsModel(defaults: defaults)
+        #expect(!model.usesClearGlass)
+        model.usesClearGlass = true
+        #expect(GeneralSettingsModel(defaults: defaults).usesClearGlass)
+        model.usesClearGlass = false
+        #expect(!GeneralSettingsModel(defaults: defaults).usesClearGlass)
+    }
+
     @Test func aRefusedShortcutKeepsTheLastOne() {
         let model = GeneralSettingsModel(defaults: defaults)
         model.register = { $0.key != "f5" }
