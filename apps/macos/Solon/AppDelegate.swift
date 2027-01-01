@@ -8,7 +8,7 @@ import SolonUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = PanelModel()
-    private(set) lazy var panel = PanelController(model: model)
+    private(set) lazy var panel = PanelController(model: model, settings: general)
     private let selection = SelectionEditor()
     private let preferences = AIPreferences()
     private let files = FilePreferences()
@@ -53,8 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(
                 RewriteSelectionAction(selection: selection, provider: provider),
                 needsSelection: true),
-            .init(AskAction(provider: provider, selection: selection), needsSelection: true),
-            .init(AskAction(provider: provider)),
+            .init(
+                AskAction(provider: provider, selection: selection), needsSelection: true,
+                isQuestion: true),
+            .init(AskAction(provider: provider), isQuestion: true),
         ]
         model.source = FileSource(preferences: files)
         let copy: @MainActor @Sendable (String) -> Void = { text in

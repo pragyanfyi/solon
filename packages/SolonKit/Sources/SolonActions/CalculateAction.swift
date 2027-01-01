@@ -5,7 +5,8 @@ import SolonCore
 public struct CalculateAction: Action {
     public let id: ActionID = "calculate"
     public var title: String { "= " + Arithmetic.format(value, locale: locale) }
-    public let subtitle: String? = "Copy Result"
+    public var category: ActionCategory { .calculation }
+    public var verb: String { "Copy" }
     public let icon: ActionIcon = .symbol("equal.square")
 
     private let value: Decimal

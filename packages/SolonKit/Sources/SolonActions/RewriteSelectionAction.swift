@@ -9,6 +9,8 @@ import SolonProviders
 public struct RewriteSelectionAction: Action {
     public let id: ActionID = "text.rewrite"
     public let title = "Rewrite Selected Text"
+    public var category: ActionCategory { .ai }
+    public var verb: String { "Rewrite" }
     public var subtitle: String? { provider.displayName }
     public let icon: ActionIcon = .symbol("pencil.line")
     public var risk: RiskLevel { .reversible }

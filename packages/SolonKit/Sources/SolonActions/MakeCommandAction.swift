@@ -8,6 +8,8 @@ import SolonProviders
 public struct MakeCommandAction: Action {
     public let id: ActionID = "recipe.make"
     public let title = "Make a Command"
+    public var category: ActionCategory { .ai }
+    public var verb: String { "Make" }
     public var subtitle: String? { provider.displayName }
     public let icon: ActionIcon = .symbol("wand.and.stars")
     public let keywords = ["create a command", "new command", "recipe", "shortcut"]

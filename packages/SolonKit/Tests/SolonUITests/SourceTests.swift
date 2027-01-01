@@ -42,10 +42,11 @@ struct SourceTests {
         #expect(condition())
     }
 
-    @Test func filesComeAfterCloseMatchesAndBeforeLooseOnes() async {
+    @Test func filesAndAskingComeBeforeLooseMatches() async {
         model.query = "r"
         model.query = "re"
-        #expect(model.rows.map(\.title) == ["Report Viewer", "Color Themes", "Ask"])
+        #expect(model.rows.map(\.title) == ["Report Viewer", "Ask", "Color Themes"])
+        #expect(model.rows.map(\.section) == ["Actions", "Actions", "More Results"])
         await wait { !source.queries.withLock { $0.isEmpty } }
         // Typing on is not worth a search for each letter.
         #expect(source.queries.withLock { $0 } == ["re"])
@@ -53,7 +54,7 @@ struct SourceTests {
         source.continuation.yield([Named(title: "recipe.txt")])
         await wait { model.rows.count == 4 }
         #expect(
-            model.rows.map(\.title) == ["Report Viewer", "recipe.txt", "Color Themes", "Ask"])
+            model.rows.map(\.title) == ["Report Viewer", "recipe.txt", "Ask", "Color Themes"])
 
         // Still fits, so it stays until the next results arrive.
         model.query = "rec"
@@ -61,12 +62,12 @@ struct SourceTests {
         model.query = "ra"
         #expect(!model.rows.contains { $0.title == "recipe.txt" })
         model.query = ""
-        #expect(model.rows.count == 2)
+        #expect(model.rows.isEmpty)
     }
 
     @Test func resultsThatArriveLaterKeepTheRowTheUserMovedTo() async {
         model.query = "re"
-        model.moveSelection(by: 1)
+        model.moveSelection(by: 2)
         source.continuation.yield([Named(title: "recipe.txt")])
         await wait { model.rows.count == 4 }
         #expect(model.rows[model.selectedIndex].title == "Color Themes")
@@ -78,10 +79,12 @@ struct SourceTests {
         let reveal = Named(title: "Show in Finder", ran: record)
         let delete = Named(title: "Delete", risk: .destructive, ran: record)
         model.registry = ActionRegistry([
-            Named(title: "One", alternative: reveal, ran: record),
-            Named(title: "Two", alternative: delete, ran: record),
-            Named(title: "Three", ran: record),
+            Named(title: "Item 1", alternative: reveal, ran: record),
+            Named(title: "Item 2", alternative: delete, ran: record),
+            Named(title: "Item 3", ran: record),
         ])
+        model.fallbacks = []
+        model.query = "item"
         #expect(model.rows.map(\.alternativeTitle) == ["Show in Finder", "Delete", nil])
         await model.submitAlternative()
         #expect(ran.withLock { $0 } == ["Show in Finder"])

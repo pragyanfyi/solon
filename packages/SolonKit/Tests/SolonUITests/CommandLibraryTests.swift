@@ -98,6 +98,7 @@ struct CommandLibraryTests {
             ]))
         try await library.add(recipe("Standup"))
         let model = PanelModel(registry: ActionRegistry(library.actions))
+        model.query = "standup"
         var failures = 0
         model.onFailure = { _ in failures += 1 }
         let task = Task { await model.submit() }

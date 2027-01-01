@@ -12,6 +12,13 @@ public final class PanelModel {
         public let title: String
         public let subtitle: String?
         public let icon: ActionIcon
+        public let category: ActionCategory
+        /// The heading this row is listed under.
+        public let section: String
+        /// The letters of the title the user typed, as character offsets.
+        public let matches: [Int]
+        /// What ⏎ does.
+        public let verb: String
         /// What ⌘⏎ does.
         public let alternativeTitle: String?
     }
@@ -23,6 +30,8 @@ public final class PanelModel {
         public enum Purpose: Sendable { case replaceSelection, copy }
 
         public let purpose: Purpose
+        /// The text a rewrite would replace, if the app reported it.
+        public fileprivate(set) var original: String?
         public fileprivate(set) var text = ""
         public fileprivate(set) var isFinished = false
         /// The user accepted it and it is being put in place.
@@ -33,17 +42,20 @@ public final class PanelModel {
         let action: any Action
         let needsSelection: Bool
         let isExactly: ((String) -> Bool)?
+        let isQuestion: Bool
 
         /// - Parameters:
         ///   - needsSelection: hides the action when nothing is selected.
         ///   - isExactly: offers the action only for the queries it is meant for, and then first.
+        ///   - isQuestion: the action answers what was typed, so ⇥ runs it.
         public init(
             _ action: any Action, needsSelection: Bool = false,
-            isExactly: ((String) -> Bool)? = nil
+            isExactly: ((String) -> Bool)? = nil, isQuestion: Bool = false
         ) {
             self.action = action
             self.needsSelection = needsSelection
             self.isExactly = isExactly
+            self.isQuestion = isQuestion
         }
     }
 
@@ -62,6 +74,7 @@ public final class PanelModel {
             guard query != oldValue else { return }
             cancelProposal()
             confirmation = nil
+            if statusIsFailure { clearStatus() }
             search()
             refresh()
         }
@@ -74,6 +87,11 @@ public final class PanelModel {
     public private(set) var confirmation: Confirmation?
     /// A short message shown under the results, such as an error.
     public private(set) var status: String?
+    /// `status` says that something went wrong.
+    public private(set) var statusIsFailure = false
+    /// What to run again if the user asks to, after a model could not be reached.
+    private var failed: (action: any Action, invocation: ActionInvocation)?
+    public var canRetry: Bool { failed != nil }
     /// Goes with `status`: a page where the user can fix the problem.
     public private(set) var statusLink: (title: String, url: URL)?
     /// Changes every time the panel is shown, so the view can re-focus the search field.
@@ -94,6 +112,14 @@ public final class PanelModel {
     /// Searched while the user types, after a short pause.
     @ObservationIgnored public var source: (any ActionSource)?
     public private(set) var context: ContextSnapshot = .empty
+    /// What Solon would act on, such as "Selected text · 12 words · Mail". Nil if nothing is
+    /// known to be selected.
+    public private(set) var contextSummary: String?
+
+    /// An answer the user left without copying it, see `prepareForShow`.
+    private var leftAnswer: (query: String, text: String, selection: String?, at: Date)?
+    /// How long an answer is worth coming back to.
+    private static let answerLifetime: TimeInterval = 120
 
     /// What `source` found.
     private var found: [any Action] = []
@@ -134,18 +160,47 @@ public final class PanelModel {
     }
 
     /// Resets the panel for a fresh invocation.
-    public func prepareForShow(context: ContextSnapshot) {
-        self.context = context
+    ///
+    /// - Parameter restoringAnswer: shows the last answer again if the user left it a moment
+    ///   ago, such as by clicking in another app, and has not selected other text since.
+    public func prepareForShow(context: ContextSnapshot, restoringAnswer: Bool = false) {
         dismiss()
+        self.context = context
+        contextSummary = Self.summary(of: context)
         clearStatus()
         query = ""
         focusRequest += 1
         refresh()
+        if restoringAnswer, let answer = leftAnswer,
+            Date.now.timeIntervalSince(answer.at) < Self.answerLifetime,
+            context.selectedText == nil || context.selectedText == answer.selection
+        {
+            query = answer.query
+            proposal = Proposal(purpose: .copy, text: answer.text, isFinished: true)
+        }
+        leftAnswer = nil
+    }
+
+    private static func summary(of context: ContextSnapshot) -> String? {
+        guard let text = context.selectedText, text.contains(where: { !$0.isWhitespace }) else {
+            return nil
+        }
+        // Counting the words of a whole book would delay the panel.
+        let isLong = text.utf8.count > 50_000
+        let words = isLong ? 0 : text.split(whereSeparator: \.isWhitespace).count
+        let size = isLong ? "long" : "\(words) \(words == 1 ? "word" : "words")"
+        return ["Selected text", size, context.frontmostApp?.name].compactMap(\.self)
+            .joined(separator: " · ")
     }
 
     /// Drops the proposal and the result of any action still running, because the user is done
     /// with them.
     public func dismiss() {
+        if let proposal, proposal.purpose == .copy, proposal.isFinished, !proposal.isAccepted,
+            !query.allSatisfy(\.isWhitespace)
+        {
+            leftAnswer = (query, proposal.text, context.selectedText, .now)
+        }
         cancelProposal()
         confirmation = nil
         searchTask?.cancel()
@@ -167,8 +222,9 @@ public final class PanelModel {
 
     /// Shows a short message under the results. An accepted proposal can be tried again.
     public func report(_ message: String) {
+        clearStatus()
         status = message
-        statusLink = nil
+        statusIsFailure = true
         proposal?.isAccepted = false
     }
 
@@ -179,6 +235,63 @@ public final class PanelModel {
 
     public func select(_ id: ActionID) {
         if let index = rows.firstIndex(where: { $0.id == id }) { selectedIndex = index }
+    }
+
+    /// Esc: goes from an answer or a preview back to the results. Returns false if there is
+    /// nothing to go back to, and the panel should close.
+    public func goBack() -> Bool {
+        guard proposal != nil || confirmation != nil,
+            !query.allSatisfy(\.isWhitespace)
+        else { return false }
+        cancelProposal()
+        confirmation = nil
+        clearStatus()
+        focusRequest += 1
+        return true
+    }
+
+    /// Closes the panel, as clicking elsewhere does. Set by the app.
+    @ObservationIgnored public var onClose: () -> Void = {}
+
+    func close() -> Bool {
+        onClose()
+        return true
+    }
+
+    public var selectedRow: Row? {
+        rows.indices.contains(selectedIndex) ? rows[selectedIndex] : nil
+    }
+
+    /// ⌘1 to ⌘9: runs a row by its place in the list.
+    public func runRow(at index: Int) async {
+        guard proposal == nil, confirmation == nil, rows.indices.contains(index) else { return }
+        selectedIndex = index
+        await runSelected()
+    }
+
+    /// What ⇥ asks: about the selected text if there is any.
+    private var question: (any Action)? {
+        guard !query.allSatisfy(\.isWhitespace) else { return nil }
+        return fallbacks.first {
+            $0.isQuestion && (!$0.needsSelection || contextSummary != nil)
+        }?.action
+    }
+    /// Nil when ⇥ does nothing.
+    public var questionTitle: String? {
+        proposal == nil && confirmation == nil ? question?.title : nil
+    }
+
+    /// ⇥: asks what was typed, whatever is selected in the list.
+    public func ask() async {
+        guard proposal == nil, confirmation == nil, let question else { return }
+        await start(question)
+    }
+
+    /// Runs the action that failed again, with the same question.
+    public func retry() async {
+        guard let failed else { return }
+        clearStatus()
+        await start(failed.action, failed.invocation)
     }
 
     /// Stops writing and drops the proposal.
@@ -216,7 +329,10 @@ public final class PanelModel {
     }
 
     private func start(_ action: any Action) async {
-        let invocation = ActionInvocation(query: query, context: context)
+        await start(action, ActionInvocation(query: query, context: context))
+    }
+
+    private func start(_ action: any Action, _ invocation: ActionInvocation) async {
         guard !action.risk.requiresConfirmation else {
             guard runningSession != session else { return }
             clearStatus()
@@ -284,8 +400,8 @@ public final class PanelModel {
             }
             switch result {
             case .proposedReplacement(let stream):
-                follow(stream, for: .replaceSelection, from: action)
-            case .answer(let stream): follow(stream, for: .copy, from: action)
+                follow(stream, for: .replaceSelection, from: action, invocation)
+            case .answer(let stream): follow(stream, for: .copy, from: action, invocation)
             case .text(let text):
                 cancelProposal()
                 proposal = Proposal(purpose: .copy, text: text, isFinished: true)
@@ -299,16 +415,18 @@ public final class PanelModel {
             onResult(result)
         } catch {
             guard isCurrent(started) else { return }
-            fail(action, with: error)
+            fail(action, invocation, with: error)
         }
     }
 
     private func follow(
         _ stream: AsyncThrowingStream<String, any Error>, for purpose: Proposal.Purpose,
-        from action: any Action
+        from action: any Action, _ invocation: ActionInvocation
     ) {
         cancelProposal()
-        proposal = Proposal(purpose: purpose)
+        proposal = Proposal(
+            purpose: purpose,
+            original: purpose == .replaceSelection ? invocation.context.selectedText : nil)
         proposalTask = Task { [weak self] in
             do {
                 for try await text in stream {
@@ -326,21 +444,30 @@ public final class PanelModel {
                 } else {
                     cancelProposal()
                 }
-                fail(action, with: error)
+                fail(action, invocation, with: error)
             }
         }
     }
 
-    private func fail(_ action: any Action, with error: any Error) {
+    private func fail(
+        _ action: any Action, _ invocation: ActionInvocation, with error: any Error
+    ) {
         let message = "\(action.title) failed: \(error.localizedDescription)"
         status = message
+        statusIsFailure = true
+        // A command may have done some of its steps, and a selection that could not be read
+        // needs the user to do something first.
+        failed =
+            action.category == .ai && !(error is SelectionError) ? (action, invocation) : nil
         statusLink = (error as? ModelError)?.link
         onFailure(message)
     }
 
     private func clearStatus() {
         status = nil
+        statusIsFailure = false
         statusLink = nil
+        failed = nil
     }
 
     private func action(for id: ActionID) -> (any Action)? {
@@ -385,36 +512,72 @@ public final class PanelModel {
         let selected =
             keepingSelection && selectedIndex > 0 && rows.indices.contains(selectedIndex)
             ? rows[selectedIndex].id : nil
-        var actions = registry.search(query)
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         instantAction = text.isEmpty ? nil : instant(text)
-        if !text.isEmpty {
-            if !found.isEmpty {
-                // A few letters spread over the name of an app say less than the name of a file.
-                actions =
-                    actions.filter { Self.isCloseMatch($0, text) } + found
-                    + actions.filter { !Self.isCloseMatch($0, text) }
-            }
-            let offered = fallbacks.filter {
-                $0.isExactly == nil && (!$0.needsSelection || context.selection != .none)
-            }
-            .map(\.action)
-            actions = text.hasSuffix("?") ? offered.reversed() + actions : actions + offered
-            let exact = fallbacks.filter { $0.isExactly?(text) == true }.map(\.action)
-            // An action can be both a match and a fallback, but has only one row.
-            var seen: Set<ActionID> = []
-            // A command called "24/7" or a file called "1920x1080" is what the user means.
-            let named =
-                instantAction == nil
-                ? [] : actions.filter { $0.title.localizedCaseInsensitiveContains(text) }
-            let first = named + (instantAction.map { [$0] } ?? [])
-            actions = (first + exact + actions).filter { seen.insert($0.id).inserted }
-        }
-        rows = actions.map {
-            Row(
-                id: $0.id, title: $0.title, subtitle: $0.subtitle, icon: $0.icon,
-                alternativeTitle: $0.alternative?.title)
-        }
+        rows = text.isEmpty ? [] : results(for: text)
         selectedIndex = selected.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
+    }
+
+    /// Whether the user wrote a sentence, which is meant for a model and not the name of
+    /// something.
+    private static func isPrompt(_ text: String) -> Bool {
+        text.hasSuffix("?") || text.split(whereSeparator: \.isWhitespace).count > 2
+    }
+
+    private func results(for text: String) -> [Row] {
+        let matches = registry.search(query)
+        // A few letters spread over the name of an app say less than the name of a file.
+        let close = matches.filter { Self.isCloseMatch($0, text) } + found
+        let loose = matches.filter { !Self.isCloseMatch($0, text) }
+        let offered = fallbacks.filter {
+            $0.isExactly == nil && (!$0.needsSelection || context.selection != .none)
+        }
+        .map(\.action)
+        let exact = fallbacks.filter { $0.isExactly?(text) == true }.map(\.action)
+        let calculation = instantAction.map { [$0] } ?? []
+        // A command called "24/7" or a file called "1920x1080" is what the user means.
+        let named =
+            instantAction == nil
+            ? [] : (close + loose).filter { $0.title.localizedCaseInsensitiveContains(text) }
+
+        let first = named + calculation + exact
+        let ranked: [any Action]
+        // Loose matches get a section of their own when there is something better.
+        var weak: [any Action] = []
+        if text.hasSuffix("?") {
+            ranked = first + offered.reversed() + close
+            weak = loose
+        } else if !close.isEmpty {
+            ranked = first + close + offered
+            weak = loose
+        } else if Self.isPrompt(text) {
+            ranked = first + offered
+            weak = loose
+        } else {
+            ranked = first + loose + offered
+        }
+
+        // Sections come in the order of their best result, so the best one stays on top.
+        var order: [String] = []
+        var sections: [String: [Row]] = [:]
+        // An action can be both a match and a fallback, but has only one row.
+        var seen: Set<ActionID> = []
+        func add(_ action: any Action, to section: String) {
+            guard seen.insert(action.id).inserted else { return }
+            if sections[section] == nil { order.append(section) }
+            sections[section, default: []].append(row(for: action, in: section, matching: text))
+        }
+        for action in ranked { add(action, to: action.category.title) }
+        for action in weak { add(action, to: "More Results") }
+        return order.flatMap { sections[$0] ?? [] }
+    }
+
+    private func row(for action: any Action, in section: String, matching text: String) -> Row {
+        let isNamed = action.category != .ai && action.category != .calculation
+        return Row(
+            id: action.id, title: action.title, subtitle: action.subtitle, icon: action.icon,
+            category: action.category, section: section,
+            matches: isNamed ? FuzzyMatcher.matchedOffsets(text, in: action.title) : [],
+            verb: action.verb, alternativeTitle: action.alternative?.title)
     }
 }
